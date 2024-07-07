@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 from src.ui.routes.chat import router
-
+from src.infra.persistance.mongo import get_database
 
 app = FastAPI()
 app.add_middleware(
@@ -18,4 +18,5 @@ app.include_router(router)
 
 @app.on_event("startup")
 async def on_start_up():
+    get_database()
     logging.info('Application started')

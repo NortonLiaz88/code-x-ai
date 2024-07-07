@@ -1,35 +1,31 @@
 import os
 import logging
+import json
 from pydantic import BaseModel
 from groq import Groq
+from src.model.bot_reply import BotReply
+from src.model.session import Message
+from typing import List
 
-class Message(BaseModel):
-    message: str
     
 class GroqModelWrapper:
     def __init__(self):
         logging.basicConfig(level=logging.INFO)
         self.client = Groq(api_key=os.environ.get("GROQ_API_KEY"),)
 
-    def chat_with_model(self, message: str):
+    def chat_with_model(self, session_messages: List[Message]):
+
         chat_completion = self.client.chat.completions.create(
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are a python programming languages expert, transcribe the responses in Brazilian Portuguese.\nBe terse."
-                },
-                {
-                    "role": "user",
-                    "content": message
-                }
-            ],
+            messages=session_messages,
             model="mixtral-8x7b-32768",
             temperature=0,
-            # Streaming is not supported in JSON mode
+            max_tokens=150,
             stream=False,
-            # Enable JSON mode by setting the response format
         )
-        return chat_completion.choices[0].message.content
+        
+        data = json.loads(chat_completion.choices[0].message.content)
+        response = BotReply(**data)
+        return response
 
 
 if __name__ == "__main__":
