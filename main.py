@@ -1,14 +1,12 @@
 # main.py
 from fastapi import FastAPI
 from pydantic import BaseModel
-from groc_adapter import GroqModelWrapper
 from fastapi.middleware.cors import CORSMiddleware
 import logging
+from src.ui.routes.chat import router
 
-model_wrapper = GroqModelWrapper()
 
 app = FastAPI()
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -16,16 +14,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(router)
 
-class Message(BaseModel):
-    message: str
-  
 @app.on_event("startup")
 async def on_start_up():
     logging.info('Application started')
-
-@app.post("/response")
-async def message(message: Message):
-    logging.info(message)
-    response = model_wrapper.chat_with_model(message.message)
-    return {"messages":  [response]}

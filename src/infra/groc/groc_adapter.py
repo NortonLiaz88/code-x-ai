@@ -1,8 +1,11 @@
 import os
 import logging
+from pydantic import BaseModel
 from groq import Groq
 
-
+class Message(BaseModel):
+    message: str
+    
 class GroqModelWrapper:
     def __init__(self):
         logging.basicConfig(level=logging.INFO)
