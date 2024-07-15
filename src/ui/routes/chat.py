@@ -1,7 +1,7 @@
 import logging
 from fastapi import APIRouter
 from pydantic import BaseModel
-from src.model.session import Message
+from src.models.session import Message
 from src.infra.groc.groc_adapter import GroqModelWrapper
 from src.services.chat.chat_service import ChatService
 

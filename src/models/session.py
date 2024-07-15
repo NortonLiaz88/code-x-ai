@@ -12,7 +12,7 @@ class Message(BaseModel):
 class Session(BaseModel):
     id: str
     messages: List[Message] = []
-    created_at: datetime = Field(default_factory=lambda: datetime.utcnow)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
     
     class Config:
         json_encoders = {

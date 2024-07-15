@@ -2,7 +2,7 @@ from pymongo import MongoClient
 from src.infra.persistance.mongo import get_database
 import json
 
-from src.model.session import Session
+from src.models.session import Session
 
 class SessionRepository:
     _db = get_database()
@@ -10,7 +10,9 @@ class SessionRepository:
 
     @classmethod
     def create_session(cls, session: Session):
-        result = cls._collection.insert_one(json.loads(session.json()))
+        result = cls._collection.insert_one(session)
+        # result = cls._collection.insert_one(session)
+
         return result.inserted_id
 
     @classmethod
