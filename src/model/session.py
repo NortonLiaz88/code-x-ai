@@ -12,11 +12,11 @@ class Message(BaseModel):
 class Session(BaseModel):
     id: str
     messages: List[Message] = []
-    created_at: datetime = Field(default_factory=lambda: datetime.utcnow)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
     
     class Config:
         json_encoders = {
-            datetime: lambda v: v.isoformat()  # Custom 
+           datetime: lambda v: v.isoformat() if isinstance(v, datetime) else v
         }
         
     def getBotContent(self):

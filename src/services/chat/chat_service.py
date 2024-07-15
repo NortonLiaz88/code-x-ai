@@ -16,7 +16,6 @@ class ChatService:
         if not session_exists:
             base_message = Message(role="system", content=chat_base["content"])
             session.messages.append(base_message)
-            print(f"Chat service Message {session.messages}")
             SessionRepository.create_session(session)
         else:
             session.messages = session_exists.messages

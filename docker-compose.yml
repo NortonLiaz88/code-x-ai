@@ -4,6 +4,8 @@ services:
     build: 
       context: .
     container_name: codex-ai-app
+    environment:
+      - GROQ_API_KEY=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
     volumes:
       - .:/app
     ports:
