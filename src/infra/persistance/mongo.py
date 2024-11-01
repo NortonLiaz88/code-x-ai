@@ -9,7 +9,7 @@ class MongoDB:
         return self.db
 
 # Substitua a URI abaixo com sua string de conexão
-mongo_uri = 'mongodb://admin:adminadmin@82.197.92.146:27017/'
+mongo_uri = 'mongodb://admin:adminadmin@195.200.7.68:27017/'
 mongo_connection = MongoDB(mongo_uri)
 
 def get_database():

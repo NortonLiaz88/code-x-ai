@@ -29,6 +29,7 @@ class GroqModelWrapper:
                 history += "Assistente:"+message.content + "\n"
             else:
                 history += "Humano:"+message.content + "\n"
+        return history
 
 
     chat = ChatGroq(
@@ -51,7 +52,10 @@ class GroqModelWrapper:
             return output
         except Exception as e:
             print(dir(e))
-            return BotReply(content=e.llm_output)
+            data = json.loads(e.llm_output)
+            response = BotReply(**data)
+            return response
+            # return BotReply(content=e.llm_output)
 
 # class GroqModelWrapper:
 #     def __init__(self):
