@@ -1,14 +1,12 @@
 # main.py
 from fastapi import FastAPI
 from pydantic import BaseModel
-from chat import GPTModelWrapper
 from fastapi.middleware.cors import CORSMiddleware
 import logging
-
-model_wrapper = GPTModelWrapper()
+from src.ui.routes.chat import router
+from src.infra.persistance.mongo import get_database
 
 app = FastAPI()
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -16,18 +14,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-class Message(BaseModel):
-    message: str
-  
-
+app.include_router(router)
 
 @app.on_event("startup")
 async def on_start_up():
-    model_wrapper.initialize_chat_session()
+    get_database()
     logging.info('Application started')
-
-@app.post("/response")
-async def message(message: Message):
-    response =  model_wrapper.chat_with_model(message.message)
-    return {"messages":  [response]}
