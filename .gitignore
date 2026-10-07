@@ -4,3 +4,8 @@
 /env
 /venv
 mistral-7b-openorca.Q6_K.gguf
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example

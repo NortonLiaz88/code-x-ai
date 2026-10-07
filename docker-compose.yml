@@ -8,9 +8,8 @@ services:
       - .:/app
     ports:
       - "8001:80"
-    environment:
-      API_KEY: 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
-      GROQ_API_KEY: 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
+    env_file:
+      - .env
     restart: always
 networks:
   codex_network:
