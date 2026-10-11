@@ -1,4 +1,3 @@
-import logging
 from fastapi import APIRouter
 from pydantic import BaseModel
 from src.models.session import Message

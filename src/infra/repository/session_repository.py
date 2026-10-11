@@ -1,4 +1,3 @@
-from pymongo import MongoClient
 from src.infra.persistance.mongo import get_database
 import json
 

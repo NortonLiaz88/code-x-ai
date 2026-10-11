@@ -1,17 +1,8 @@
-version: '3'
+# Runs only the tutor. For the full stack (databases, API, Ollama) use the
+# docker-compose.yml in code-x-node-api, which builds this repo too.
 services:
-  my-app:
-    build: 
-      context: .
-    container_name: codex-ai-app
-    volumes:
-      - .:/app
+  tutor:
+    build: .
+    env_file: .env
     ports:
-      - "8001:80"
-    env_file:
-      - .env
-    restart: always
-networks:
-  codex_network:
-    driver: bridge
-    external: true
+      - '127.0.0.1:8001:80'
