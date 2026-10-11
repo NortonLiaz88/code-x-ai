@@ -1,5 +1,5 @@
 # Pinned runtime dependencies (pip freeze of: fastapi uvicorn pymongo
-# langchain-core langchain-groq). Regenerate the same way when upgrading.
+# langchain-core langchain-groq langchain-ollama). Regenerate the same way when upgrading.
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
@@ -11,17 +11,19 @@ dnspython==2.9.0
 fastapi==0.143.0
 groq==0.37.1
 h11==0.16.0
-httpcore==1.0.9
 httpcore2==2.13.1
-httpx==0.28.1
+httpcore==1.0.9
 httpx2==2.13.1
+httpx==0.28.1
 idna==3.20
 jsonpatch==1.35
 jsonpointer==3.2.1
 langchain-core==1.6.9
 langchain-groq==1.1.3
+langchain-ollama==1.1.0
 langchain-protocol==0.0.19
 langsmith==0.14.7
+ollama==0.6.3
 opentelemetry-api==1.45.1
 orjson==3.13.0
 packaging==26.3
@@ -29,8 +31,8 @@ pydantic==2.14.0
 pydantic_core==2.50.0
 pymongo==4.18.3
 PyYAML==6.0.3
-requests==2.34.2
 requests-toolbelt==1.0.0
+requests==2.34.2
 sniffio==1.3.1
 starlette==1.7.0
 tenacity==9.2.1

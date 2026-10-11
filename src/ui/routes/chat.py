@@ -1,11 +1,11 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
 from src.models.session import Message
-from src.infra.groc.groc_adapter import GroqModelWrapper
+from src.infra.llm.tutor_model import TutorModel
 from src.services.chat.chat_service import ChatService
 
 router = APIRouter()
-model_wrapper = GroqModelWrapper()
+model_wrapper = TutorModel()
 
 class ChatRequest(BaseModel):
     message: str

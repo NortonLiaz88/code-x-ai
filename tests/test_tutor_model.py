@@ -1,0 +1,106 @@
+import os
+
+os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
+
+import pytest  # noqa: E402
+from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
+from langchain_groq import ChatGroq  # noqa: E402
+from langchain_ollama import ChatOllama  # noqa: E402
+
+from src.infra.llm import provider  # noqa: E402
+from src.infra.llm.tutor_model import TutorModel  # noqa: E402
+from src.models.session import Message  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch):
+    for name in ("LLM_PROVIDER", "LLM_MODEL", "GROQ_MODEL", "OLLAMA_URL", "API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_ollama_is_the_default_provider():
+    chat = provider.build_chat_model()
+
+    assert isinstance(chat, ChatOllama)
+    assert chat.model == "qwen2.5:7b"
+    assert chat.base_url == "http://localhost:11434"
+    assert chat.format == "json"
+
+
+def test_ollama_model_and_url_come_from_env(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "llama3.1:8b")
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama:11434")
+
+    chat = provider.build_chat_model()
+
+    assert chat.model == "llama3.1:8b"
+    assert chat.base_url == "http://ollama:11434"
+
+
+def test_groq_is_one_env_change(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("API_KEY", "test-key")
+
+    chat = provider.build_chat_model()
+
+    assert isinstance(chat, ChatGroq)
+    assert chat.model_name == "llama-3.3-70b-versatile"
+
+
+def test_groq_still_reads_the_old_model_variable(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_MODEL", "llama-3.1-8b-instant")
+
+    assert provider.build_chat_model().model_name == "llama-3.1-8b-instant"
+
+
+def test_groq_without_a_key_fails_clearly(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+
+    with pytest.raises(ValueError, match="API_KEY"):
+        provider.build_chat_model()
+
+
+def test_unknown_provider_fails_clearly(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+
+    with pytest.raises(ValueError, match="Unknown LLM_PROVIDER"):
+        provider.build_chat_model()
+
+
+def test_reply_is_parsed_from_the_model_json():
+    model = TutorModel(chat=FakeListChatModel(responses=['{"answer": "Um laço repete código.", "tooltip": ["for"]}']))
+
+    reply = model.chat_with_model(Message(role="user", content="O que é um laço?"), [])
+
+    assert reply.answer == "Um laço repete código."
+    assert reply.tooltip == ["for"]
+
+
+def test_a_reply_outside_the_schema_falls_back_to_plain_text():
+    model = TutorModel(chat=FakeListChatModel(responses=["Um laço repete código."]))
+
+    reply = model.chat_with_model(Message(role="user", content="O que é um laço?"), [])
+
+    assert reply.answer == "Um laço repete código."
+    assert reply.tooltip == []
+
+
+def test_the_question_text_reaches_the_prompt():
+    seen = {}
+
+    class Recorder(FakeListChatModel):
+        def _call(self, messages, stop=None, run_manager=None, **kwargs):
+            seen["prompt"] = messages[0].content
+            return super()._call(messages, stop, run_manager, **kwargs)
+
+    model = TutorModel(chat=Recorder(responses=['{"answer": "ok", "tooltip": []}']))
+    model.chat_with_model(
+        Message(role="user", content="O que é recursão?"),
+        [Message(role="user", content="Oi"), Message(role="assistant", content="Olá!")],
+    )
+
+    assert "O que é recursão?" in seen["prompt"]
+    assert "role=" not in seen["prompt"]
+    assert "Humano:Oi" in seen["prompt"] and "Assistente:Olá!" in seen["prompt"]
