@@ -19,20 +19,26 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
         SessionRepository, "create_session", classmethod(lambda cls, session: stored.setdefault("session", session))
     )
     monkeypatch.setattr(
-        SessionRepository, "push_message", classmethod(lambda cls, session_id, message: stored.setdefault("reply", message))
+        SessionRepository,
+        "push_message",
+        classmethod(lambda cls, session_id, message: stored.setdefault("pushed", []).append(message)),
     )
-    monkeypatch.setattr(
-        chat.model_wrapper,
-        "chat_with_model",
-        lambda message, messages: BotReply(answer="Um laço repete código.", tooltip=["for", "while"]),
-    )
+    def fake_model(message, history):
+        stored["history"] = history
+        return BotReply(answer="Um laço repete código.", tooltip=["for", "while"])
+
+    monkeypatch.setattr(chat.model_wrapper, "chat_with_model", fake_model)
 
     response = TestClient(main.app).post("/response", json={"session_id": "s1", "message": "O que é um laço?"})
 
     assert response.status_code == 200
     assert response.json() == {"messages": [{"answer": "Um laço repete código.", "tooltip": ["for", "while"]}]}
     assert stored["session"]["id"] == "s1"
-    assert stored["reply"].role == "assistant"
+    assert [(m.role, m.content) for m in stored["pushed"]] == [
+        ("user", "O que é um laço?"),
+        ("assistant", "Um laço repete código."),
+    ]
+    assert stored["history"] == []
 
 
 def test_response_rejects_a_request_without_message():
