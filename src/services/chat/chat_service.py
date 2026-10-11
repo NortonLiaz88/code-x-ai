@@ -18,8 +18,10 @@ class ChatService:
         else:
             session.messages = session_exists.messages
 
-        session.messages.append(message)
-        bot_reply = self.model_wrapper.chat_with_model(message, session.messages)
+        # The question goes in the prompt on its own; history is what came before it.
+        history = list(session.messages)
+        SessionRepository.push_message(session_id, message)
+        bot_reply = self.model_wrapper.chat_with_model(message, history)
         logger.debug("Tutor reply for session %s: %s", session_id, bot_reply)
         bot_message = Message(role="assistant", content=bot_reply.answer, tooltip=bot_reply.tooltip)
         SessionRepository.push_message(session_id, bot_message)
