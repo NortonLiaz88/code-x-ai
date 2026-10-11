@@ -1,0 +1,4 @@
+# Errors and pyflakes only: catches broken imports and undefined names
+# without reformatting the codebase.
+[lint]
+select = ["E4", "E7", "E9", "F"]

@@ -1,20 +1,14 @@
 import os
-import logging
 import json
-from pydantic import BaseModel
-from groq import Groq
 from src.models.bot_reply import BotReply
 from src.models.session import Message
 from langchain_groq import ChatGroq
 from typing import List
 
 from langchain_core.prompts import PromptTemplate
-from langchain_groq import ChatGroq
 from src.models.bot_reply import parser
 from src.infra.groc.utils.chat_instruction import instructions
-from langchain_core.output_parsers import JsonOutputParser
 
-import os
 
 
 
@@ -34,8 +28,8 @@ class GroqModelWrapper:
 
     chat = ChatGroq(
         temperature=0.2,
-        model="llama3-70b-8192",
-        # model='mixtral-8x7b-32768',
+        # llama3-70b-8192 was retired by Groq; override with GROQ_MODEL.
+        model=os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile'),
         api_key=os.getenv('API_KEY')
     )
     template_name = "code_completion_exercise"

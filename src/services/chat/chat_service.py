@@ -1,7 +1,4 @@
-import logging
-from fastapi import APIRouter
 from src.models.session import Message
-from src.infra.groc.groc_adapter import GroqModelWrapper
 from src.infra.repository.session_repository import SessionRepository
 from src.models.session import Session
 # from src.services.utils.chat_instruction import chat_base

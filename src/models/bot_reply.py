@@ -1,8 +1,7 @@
 from pydantic import BaseModel
-from typing import Optional, List, Literal
-from pydantic import BaseModel, Field
-from datetime import datetime
-from langchain.output_parsers import PydanticOutputParser
+from typing import Optional, List
+from pydantic import Field
+from langchain_core.output_parsers import PydanticOutputParser
 
 
 class BotReply(BaseModel):
