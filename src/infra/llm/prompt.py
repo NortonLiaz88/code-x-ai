@@ -1,6 +1,6 @@
 # Rules from the user tests in the SBIE 2024 paper: autistic students asked for
 # shorter replies, selectable quick replies and history grouped by topic.
-instructions = """Você é um tutor de programação para estudantes universitários, incluindo estudantes autistas.
+_rules = """Você é um tutor de programação para estudantes universitários, incluindo estudantes autistas.
 
 Regras para cada resposta:
 - Responda em português, a menos que o estudante escreva em outro idioma.
@@ -25,6 +25,18 @@ Histórico da conversa:
 Pergunta do estudante:
 {user_question}
 
-Formato da resposta (responda somente com o JSON):
+"""
+
+instructions = _rules + """Formato da resposta (responda somente com o JSON):
 {format_instructions}
+"""
+
+# The streaming prompt puts the answer first, as plain Markdown, so it can be
+# shown while the model writes; quick replies and topic come after the marker.
+META_MARKER = "###META###"
+
+stream_instructions = _rules + """Formato da resposta:
+1. Primeiro escreva só o texto da resposta, em Markdown, sem JSON.
+2. Depois escreva uma linha com """ + META_MARKER + """
+3. Na linha seguinte escreva só este JSON: {{"tooltip": ["resposta rápida"], "topic": "tópico"}}
 """

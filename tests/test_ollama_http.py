@@ -19,6 +19,8 @@ class FakeOllama(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeOllama.requests.append((self.path, body))
+        if body.get("format") != "json":
+            return self.stream(body)
         reply = {
             "model": body["model"],
             "created_at": "2026-10-11T00:00:00Z",
@@ -27,6 +29,23 @@ class FakeOllama(BaseHTTPRequestHandler):
             "done_reason": "stop",
         }
         payload = (json.dumps(reply) + "\n").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def stream(self, body):
+        # Ollama streams one JSON object per line, the last one with done=true.
+        parts = ["Uma pilha ", "é LIFO.\n###", "META###\n", '{"tooltip": ["push"], "topic": "Pilhas"}']
+        lines = [
+            {"model": body["model"], "created_at": "2026-10-11T00:00:00Z",
+             "message": {"role": "assistant", "content": part}, "done": False}
+            for part in parts
+        ]
+        lines.append({"model": body["model"], "created_at": "2026-10-11T00:00:00Z",
+                      "message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop"})
+        payload = "".join(json.dumps(line) + "\n" for line in lines).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Content-Length", str(len(payload)))
@@ -59,3 +78,23 @@ def test_tutor_reply_comes_from_ollama_by_default(ollama_url):
     assert path == "/api/chat"
     assert body["model"] == "qwen2.5:7b"
     assert body["format"] == "json"
+
+
+def test_streaming_asks_ollama_for_plain_text_and_splits_the_reply(ollama_url):
+    import asyncio
+
+    async def collect():
+        model = TutorModel()
+        return [event async for event in model.stream_with_model(Message(role="user", content="?"), [])]
+
+    events = asyncio.run(collect())
+
+    deltas = "".join(value for kind, value in events if kind == "delta")
+    kind, reply = events[-1]
+    assert "META" not in deltas
+    assert reply.answer == "Uma pilha é LIFO."
+    assert reply.tooltip == ["push"] and reply.topic == "Pilhas"
+    path, body = FakeOllama.requests[0]
+    assert path == "/api/chat"
+    assert body.get("format") in (None, "")
+    assert body["stream"] is True
