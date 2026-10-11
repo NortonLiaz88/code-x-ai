@@ -25,5 +25,8 @@ class ChatService:
         logger.debug("Tutor reply for session %s: %s", session_id, bot_reply)
         bot_message = Message(role="assistant", content=bot_reply.answer, tooltip=bot_reply.tooltip)
         SessionRepository.push_message(session_id, bot_message)
+        # The first topic names the conversation, so history can be grouped by it.
+        if bot_reply.topic and not (session_exists and session_exists.topic):
+            SessionRepository.update_session(session_id, {"topic": bot_reply.topic})
 
         return bot_reply.model_dump()

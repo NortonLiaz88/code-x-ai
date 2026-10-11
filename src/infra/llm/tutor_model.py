@@ -62,5 +62,10 @@ class TutorModel:
             data = None
         if isinstance(data, dict) and isinstance(data.get("answer"), str):
             tooltip = data.get("tooltip")
-            return BotReply(answer=data["answer"], tooltip=tooltip if isinstance(tooltip, list) else [])
+            topic = data.get("topic")
+            return BotReply(
+                answer=data["answer"],
+                tooltip=tooltip if isinstance(tooltip, list) else [],
+                topic=topic if isinstance(topic, str) else "",
+            )
         return BotReply(answer=text or "Não consegui gerar uma resposta agora. Tente de novo.", tooltip=[])
