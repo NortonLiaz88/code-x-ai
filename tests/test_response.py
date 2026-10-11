@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 from src.infra.repository.session_repository import SessionRepository  # noqa: E402
 from src.models.bot_reply import BotReply  # noqa: E402
+from src.models.session import Message, Session  # noqa: E402
 from src.ui.routes import chat  # noqa: E402
 
 
@@ -20,28 +21,56 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
     )
     monkeypatch.setattr(
         SessionRepository,
+        "update_session",
+        classmethod(lambda cls, session_id, updates: stored.setdefault("updates", updates)),
+    )
+    monkeypatch.setattr(
+        SessionRepository,
         "push_message",
         classmethod(lambda cls, session_id, message: stored.setdefault("pushed", []).append(message)),
     )
     def fake_model(message, history):
         stored["history"] = history
-        return BotReply(answer="Um laço repete código.", tooltip=["for", "while"])
+        return BotReply(answer="Um laço repete código.", tooltip=["for", "while"], topic="Laços")
 
     monkeypatch.setattr(chat.model_wrapper, "chat_with_model", fake_model)
 
     response = TestClient(main.app).post("/response", json={"session_id": "s1", "message": "O que é um laço?"})
 
     assert response.status_code == 200
-    assert response.json() == {"messages": [{"answer": "Um laço repete código.", "tooltip": ["for", "while"]}]}
+    assert response.json() == {
+        "messages": [{"answer": "Um laço repete código.", "tooltip": ["for", "while"], "topic": "Laços"}]
+    }
     assert stored["session"]["id"] == "s1"
     assert [(m.role, m.content) for m in stored["pushed"]] == [
         ("user", "O que é um laço?"),
         ("assistant", "Um laço repete código."),
     ]
     assert stored["history"] == []
+    assert stored["updates"] == {"topic": "Laços"}
 
 
 def test_response_rejects_a_request_without_message():
     response = TestClient(main.app).post("/response", json={"session_id": "s1"})
 
     assert response.status_code == 422
+
+
+def test_an_existing_topic_is_kept(monkeypatch):
+    updates = []
+    existing = Session(id="s1", messages=[Message(role="user", content="Oi")], topic="Laços")
+    monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: existing))
+    monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, session_id, message: None))
+    monkeypatch.setattr(
+        SessionRepository, "update_session", classmethod(lambda cls, session_id, data: updates.append(data))
+    )
+    monkeypatch.setattr(
+        chat.model_wrapper,
+        "chat_with_model",
+        lambda message, history: BotReply(answer="ok", tooltip=[], topic="Recursão"),
+    )
+
+    response = TestClient(main.app).post("/response", json={"session_id": "s1", "message": "E recursão?"})
+
+    assert response.status_code == 200
+    assert updates == []

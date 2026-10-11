@@ -11,6 +11,7 @@ class Message(BaseModel):
 class Session(BaseModel):
     id: str
     messages: List[Message] = []
+    topic: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     
     class Config:

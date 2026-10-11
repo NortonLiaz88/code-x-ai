@@ -104,3 +104,51 @@ def test_the_question_text_reaches_the_prompt():
     assert "O que é recursão?" in seen["prompt"]
     assert "role=" not in seen["prompt"]
     assert "Humano:Oi" in seen["prompt"] and "Assistente:Olá!" in seen["prompt"]
+
+
+def test_quick_replies_are_capped_at_three_and_topic_is_read():
+    model = TutorModel(
+        chat=FakeListChatModel(
+            responses=['{"answer": "ok", "tooltip": ["a", " ", "b", "c", "d"], "topic": " Pilhas "}']
+        )
+    )
+
+    reply = model.chat_with_model(Message(role="user", content="?"), [])
+
+    assert reply.tooltip == ["a", "b", "c"]
+    assert reply.topic == "Pilhas"
+
+
+def test_a_reply_without_topic_or_quick_replies_still_parses():
+    model = TutorModel(chat=FakeListChatModel(responses=['{"answer": "ok"}']))
+
+    reply = model.chat_with_model(Message(role="user", content="?"), [])
+
+    assert reply.tooltip == []
+    assert reply.topic == ""
+
+
+def test_the_prompt_carries_the_tester_rules():
+    from src.infra.llm.prompt import instructions
+
+    for rule in ("80 palavras", "um único conceito", "literal", "até 3 respostas rápidas", "tópico"):
+        assert rule in instructions.lower() or rule in instructions
+
+
+def test_the_prompt_asks_for_a_small_markdown_subset():
+    from src.infra.llm.prompt import instructions
+
+    assert "Markdown" in instructions
+    assert "```python" in instructions
+    assert "Não use títulos, tabelas, imagens, links nem HTML" in instructions
+
+
+def test_a_markdown_answer_with_a_code_block_is_kept_as_is():
+    answer = "Um **laço** repete código:\\n```python\\nfor i in range(3):\\n    print(i)\\n```"
+    model = TutorModel(
+        chat=FakeListChatModel(responses=['{"answer": "' + answer + '", "tooltip": [], "topic": "Laços"}'])
+    )
+
+    reply = model.chat_with_model(Message(role="user", content="?"), [])
+
+    assert reply.answer == "Um **laço** repete código:\n```python\nfor i in range(3):\n    print(i)\n```"
