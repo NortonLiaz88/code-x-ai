@@ -1,6 +1,8 @@
 # CodeX tutor
 
-FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message}` and gets back `{messages: [{answer, tooltip}]}`, where `tooltip` holds the quick replies. Sessions are stored in MongoDB (database `codex`, collection `sessions`).
+FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message}` and gets back `{messages: [{answer, tooltip, topic}]}`, where `tooltip` holds the quick replies.
+
+`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries `{answer, tooltip, topic}` (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`).
 
 ## Model provider
 

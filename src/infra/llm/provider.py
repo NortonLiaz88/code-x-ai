@@ -31,7 +31,8 @@ def model_name(provider: str) -> str:
     return os.getenv("LLM_MODEL") or legacy or DEFAULT_MODELS[provider]
 
 
-def build_chat_model() -> BaseChatModel:
+def build_chat_model(json_mode: bool = True) -> BaseChatModel:
+    """json_mode=False is for streaming, where the answer comes first as plain text."""
     provider = provider_name()
     if provider not in DEFAULT_MODELS:
         supported = ", ".join(sorted(DEFAULT_MODELS))
@@ -47,7 +48,7 @@ def build_chat_model() -> BaseChatModel:
             base_url=os.getenv("OLLAMA_URL", DEFAULT_OLLAMA_URL),
             temperature=TEMPERATURE,
             # Ask Ollama for JSON so small local models keep to the reply schema.
-            format="json",
+            format="json" if json_mode else None,
         )
 
     from langchain_groq import ChatGroq
