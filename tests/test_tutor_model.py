@@ -133,3 +133,22 @@ def test_the_prompt_carries_the_tester_rules():
 
     for rule in ("80 palavras", "um único conceito", "literal", "até 3 respostas rápidas", "tópico"):
         assert rule in instructions.lower() or rule in instructions
+
+
+def test_the_prompt_asks_for_a_small_markdown_subset():
+    from src.infra.llm.prompt import instructions
+
+    assert "Markdown" in instructions
+    assert "```python" in instructions
+    assert "Não use títulos, tabelas, imagens, links nem HTML" in instructions
+
+
+def test_a_markdown_answer_with_a_code_block_is_kept_as_is():
+    answer = "Um **laço** repete código:\\n```python\\nfor i in range(3):\\n    print(i)\\n```"
+    model = TutorModel(
+        chat=FakeListChatModel(responses=['{"answer": "' + answer + '", "tooltip": [], "topic": "Laços"}'])
+    )
+
+    reply = model.chat_with_model(Message(role="user", content="?"), [])
+
+    assert reply.answer == "Um **laço** repete código:\n```python\nfor i in range(3):\n    print(i)\n```"
