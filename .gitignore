@@ -10,3 +10,5 @@ __pycache__/
 .env.*
 !.env.example
 .pytest_cache/
+benchmark/models.json
+benchmark/results*.json

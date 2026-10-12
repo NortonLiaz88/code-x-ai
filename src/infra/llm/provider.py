@@ -34,11 +34,14 @@ def model_name(provider: str) -> str:
 def build_chat_model(json_mode: bool = True) -> BaseChatModel:
     """json_mode=False is for streaming, where the answer comes first as plain text."""
     provider = provider_name()
+    return build_chat_model_for(provider, model_name(provider) if provider in DEFAULT_MODELS else "", json_mode)
+
+
+def build_chat_model_for(provider: str, model: str, json_mode: bool = True) -> BaseChatModel:
+    """Any provider and model, as the benchmark compares them; the rest still comes from env."""
     if provider not in DEFAULT_MODELS:
         supported = ", ".join(sorted(DEFAULT_MODELS))
         raise ValueError(f"Unknown LLM_PROVIDER '{provider}'. Use one of: {supported}.")
-
-    model = model_name(provider)
 
     if provider == "ollama":
         from langchain_ollama import ChatOllama

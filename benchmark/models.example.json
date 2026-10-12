@@ -1,0 +1,9 @@
+{
+  "_about": "Copy to benchmark/models.json and list the models to compare. Prices are US dollars per million tokens from the provider's pricing page; leave them null for local models. A Groq model needs API_KEY in the environment; an Ollama model must already be pulled (ollama pull <model>).",
+  "questions_per_conversation": 5,
+  "models": [
+    {"name": "qwen2.5 7B (local)", "provider": "ollama", "model": "qwen2.5:7b"},
+    {"name": "llama3.1 8B (local)", "provider": "ollama", "model": "llama3.1:8b"},
+    {"name": "Llama 3.3 70B (Groq)", "provider": "groq", "model": "llama-3.3-70b-versatile", "usd_per_million_input": null, "usd_per_million_output": null}
+  ]
+}

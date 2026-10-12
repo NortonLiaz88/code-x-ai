@@ -34,3 +34,20 @@ pip install -r requirements-dev.txt
 ruff check .
 pytest -q
 ```
+
+## Benchmark
+
+`benchmark/questions.json` holds 44 questions in Portuguese about programming basics, algorithms and data structures. Each one lists the ideas a good answer must contain. Four are generic questions, where the tutor should ask which part to explain first. To compare models on them:
+
+```bash
+cp benchmark/models.example.json benchmark/models.json   # list the models, add hosted prices
+python -m benchmark.run                                  # --limit 5 for a quick try, --out results.json to keep every answer
+```
+
+It asks each question with the production prompt and prints one row per model:
+- **Quality, out of 100:** 70% content (share of expected ideas found) and 30% the prompt's rules kept (at most 80 words, at most 8 lines of code, simple Markdown only, quick replies and topic within limits).
+- **Speed and length:** median and p95 latency, and median answer length.
+- **Failures:** parse failures and errors.
+- **Cost per conversation,** for models with prices.
+
+Ollama models must already be pulled. Groq models need `API_KEY`. A model that can't be built or reached is listed as skipped.

@@ -1,5 +1,6 @@
 import json
 import logging
+from dataclasses import dataclass
 from typing import AsyncIterator, List, Optional, Tuple, Union
 
 from langchain_core.exceptions import OutputParserException
@@ -13,6 +14,15 @@ from src.models.bot_reply import BotReply, parser
 from src.models.session import Message
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class TutorAnswer:
+    reply: BotReply
+    # False when the model broke the reply schema and the reply was salvaged.
+    parsed: bool
+    input_tokens: int
+    output_tokens: int
 
 
 class TutorModel:
@@ -47,19 +57,31 @@ class TutorModel:
         return history
 
     def chat_with_model(self, message: Message, session_messages: List[Message]) -> BotReply:
+        return self.ask(message, session_messages).reply
+
+    def ask(self, message: Message, session_messages: List[Message]) -> TutorAnswer:
+        """The reply plus what the benchmark measures: schema kept or not, and token use."""
         prompt = PromptTemplate(
             template=instructions,
             input_variables=["user_question", "history"],
             partial_variables={"format_instructions": parser.get_format_instructions()},
         )
-        chain = prompt | self.chat | parser
+        output = (prompt | self.chat).invoke(
+            {"user_question": message.content, "history": self.parse_history(session_messages)}
+        )
+        usage = getattr(output, "usage_metadata", None) or {}
+        raw = output.content if isinstance(output.content, str) else str(output.content)
         try:
-            return chain.invoke(
-                {"user_question": message.content, "history": self.parse_history(session_messages)}
-            )
+            reply, parsed = parser.parse(raw), True
         except OutputParserException as error:
             logger.warning("Model reply did not match the schema: %s", error)
-            return self.reply_from_raw(error.llm_output)
+            reply, parsed = self.reply_from_raw(raw), False
+        return TutorAnswer(
+            reply=reply,
+            parsed=parsed,
+            input_tokens=usage.get("input_tokens", 0),
+            output_tokens=usage.get("output_tokens", 0),
+        )
 
     @staticmethod
     def reply_from_raw(raw: Optional[str]) -> BotReply:
