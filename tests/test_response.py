@@ -14,6 +14,8 @@ from src.ui.routes import chat  # noqa: E402
 
 
 def test_response_returns_answer_and_quick_replies(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
     stored = {}
     monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: None))
     monkeypatch.setattr(
@@ -39,7 +41,15 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {
-        "messages": [{"answer": "Um laço repete código.", "tooltip": ["for", "while"], "topic": "Laços"}]
+        "messages": [
+            {
+                "answer": "Um laço repete código.",
+                "tooltip": ["for", "while"],
+                "topic": "Laços",
+                "provider": "ollama",
+                "model": "qwen2.5:7b",
+            }
+        ]
     }
     assert stored["session"]["id"] == "s1"
     assert [(m.role, m.content) for m in stored["pushed"]] == [

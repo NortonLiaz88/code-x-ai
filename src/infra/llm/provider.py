@@ -31,6 +31,12 @@ def model_name(provider: str) -> str:
     return os.getenv("LLM_MODEL") or legacy or DEFAULT_MODELS[provider]
 
 
+def model_info() -> dict:
+    """Which provider and model answered, so the API can compare them."""
+    provider = provider_name()
+    return {"provider": provider, "model": model_name(provider) if provider in DEFAULT_MODELS else ""}
+
+
 def build_chat_model(json_mode: bool = True) -> BaseChatModel:
     """json_mode=False is for streaming, where the answer comes first as plain text."""
     provider = provider_name()

@@ -1,6 +1,7 @@
 import logging
 from typing import AsyncIterator, List, Optional, Tuple
 
+from src.infra.llm.provider import model_info
 from src.infra.repository.session_repository import SessionRepository
 from src.models.bot_reply import BotReply
 from src.models.session import Message, Session
@@ -16,17 +17,17 @@ class ChatService:
         history, existing = self._start_turn(session_id, message)
         bot_reply = self.model_wrapper.chat_with_model(message, history)
         self._finish_turn(session_id, existing, bot_reply)
-        return bot_reply.model_dump()
+        return {**bot_reply.model_dump(), **model_info()}
 
     async def handle_message_stream(self, session_id: str, message: Message) -> AsyncIterator[Tuple[str, dict]]:
-        """Yields ("delta", {"text"}) while the tutor writes, then ("done", reply)."""
+        """Yields ("delta", {"text"}) while the tutor writes, then ("done", reply with provider and model)."""
         history, existing = self._start_turn(session_id, message)
         async for kind, value in self.model_wrapper.stream_with_model(message, history):
             if kind == "delta":
                 yield "delta", {"text": value}
             else:
                 self._finish_turn(session_id, existing, value)
-                yield "done", value.model_dump()
+                yield "done", {**value.model_dump(), **model_info()}
 
     @staticmethod
     def _start_turn(session_id: str, message: Message) -> Tuple[List[Message], Optional[Session]]:

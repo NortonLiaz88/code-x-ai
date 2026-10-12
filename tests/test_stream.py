@@ -72,6 +72,8 @@ def parse_sse(body):
 
 
 def test_the_stream_route_sends_deltas_and_saves_the_turn(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
     pushed, updates = [], []
     monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: None))
     monkeypatch.setattr(SessionRepository, "create_session", classmethod(lambda cls, session: None))
@@ -93,6 +95,8 @@ def test_the_stream_route_sends_deltas_and_saves_the_turn(monkeypatch):
             "answer": "Uma **pilha** guarda itens.\nO último entra e sai primeiro.",
             "tooltip": ["push", "pop"],
             "topic": "Pilhas",
+            "provider": "ollama",
+            "model": "qwen2.5:7b",
         },
     )
     assert [(m.role, m.content) for m in pushed] == [
