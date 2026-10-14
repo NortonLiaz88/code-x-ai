@@ -3,6 +3,8 @@ from typing import List
 from langchain_core.output_parsers import PydanticOutputParser
 from pydantic import BaseModel, Field, field_validator
 
+from src.models.session import Message
+
 MAX_QUICK_REPLIES = 3
 
 # A greeting is not a subject. The first topic names the conversation for
@@ -20,7 +22,12 @@ _SMALL_TALK = {
     "oi", "olá", "ola", "oie", "e aí", "eai", "bom dia", "boa tarde", "boa noite",
     "tudo bem", "tudo bem?", "obrigado", "obrigada", "valeu", "tchau", "até mais",
     "hi", "hello", "thanks", "bye",
+    # Placeholders from the format instructions that the model sometimes copies.
+    "resposta rápida", "resposta rapida", "respostas rápidas", "tópico", "topico",
 }
+
+
+REPEAT_ANSWER = "Já expliquei isso acima. O que você quer saber agora?"
 
 
 def _plain(text: str) -> str:
@@ -50,6 +57,14 @@ class BotReply(BaseModel):
         replies = [reply for reply in replies if _plain(reply) not in _SMALL_TALK]
         return replies[:MAX_QUICK_REPLIES]
 
+    def without_repeat(self, history: List[Message]) -> "BotReply":
+        """Swaps an answer the tutor already gave in this conversation for a
+        question, so a student who taps the same thing is not stuck in a loop."""
+        given = {_plain(m.content) for m in history if m.role == "assistant"}
+        if _plain(self.answer) not in given:
+            return self
+        return self.model_copy(update={"answer": REPEAT_ANSWER})
+
     def without_echo(self, question: str) -> "BotReply":
         """Drops quick replies that repeat what the student just sent: tapping
         one would send the same message again, as if the tutor spoke for them."""
@@ -60,7 +75,7 @@ class BotReply(BaseModel):
     @classmethod
     def clean_topic(cls, value):
         topic = str(value or "").strip()
-        if topic.strip(" .!").lower() in _GREETING_TOPICS:
+        if topic.strip(" .!").lower() in _GREETING_TOPICS or _plain(topic) in {"tópico", "topico"}:
             return ""
         return topic
 
