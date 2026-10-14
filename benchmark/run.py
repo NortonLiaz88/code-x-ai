@@ -20,6 +20,7 @@ from typing import List, Optional
 
 from benchmark.scoring import CONTENT_WEIGHT, score
 from src.infra.llm.provider import build_chat_model_for
+from src.infra.llm.scenarios import GENERAL
 from src.infra.llm.tutor_model import TutorModel
 from src.models.session import Message
 
@@ -71,7 +72,9 @@ def run_model(entry: dict, questions: List[dict], tutor: Optional[TutorModel] = 
     for index, question in enumerate(questions):
         started = time.perf_counter()
         try:
-            answer = tutor.ask(Message(role="user", content=question["question"]), [])
+            answer = tutor.ask(
+                Message(role="user", content=question["question"]), [], scenario=question.get("scenario", GENERAL)
+            )
         except Exception as error:  # noqa: BLE001 - a broken model is a result, not a crash
             result.errors += 1
             result.answers.append({"id": question["id"], "error": str(error)})
@@ -93,6 +96,8 @@ def run_model(entry: dict, questions: List[dict], tutor: Optional[TutorModel] = 
         result.answers.append(
             {
                 "id": question["id"],
+                "scenario": question.get("scenario", GENERAL),
+                "quality": round(scored.quality, 2),
                 "answer": answer.reply.answer,
                 "quick_replies": answer.reply.tooltip,
                 "topic": answer.reply.topic,
@@ -139,6 +144,20 @@ def table(rows: List[tuple]) -> str:
     return "\n".join(lines)
 
 
+def by_scenario(rows: List[tuple]) -> str:
+    """Quality per scenario for each model, so a weak scenario doesn't hide in the average."""
+    lines = []
+    for _, result, _ in rows:
+        scores: dict = {}
+        for answer in result.answers:
+            if "quality" in answer:
+                scores.setdefault(answer["scenario"], []).append(answer["quality"])
+        if scores:
+            parts = [f"{name} {100 * statistics.mean(values):.0f} ({len(values)})" for name, values in scores.items()]
+            lines.append(f"- {result.name}: " + ", ".join(parts))
+    return "\n".join(lines)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     args.add_argument("--models", default=HERE / "models.json", type=Path)
@@ -160,6 +179,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         rows.append((entry, run_model(entry, questions), per_conversation))
 
     print(table(rows))
+    scenarios = by_scenario(rows)
+    if scenarios:
+        print("\nQuality per scenario (questions):\n" + scenarios)
     print(
         f"\nQuality = {CONTENT_WEIGHT:.0%} content (expected ideas found) + {1 - CONTENT_WEIGHT:.0%} prompt rules "
         "kept, out of 100. "

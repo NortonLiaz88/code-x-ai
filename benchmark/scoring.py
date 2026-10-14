@@ -13,6 +13,9 @@ MAX_CODE_LINES = 8
 MAX_QUICK_REPLIES = 3
 MAX_QUICK_REPLY_WORDS = 4
 MAX_TOPIC_WORDS = 3
+# At the first step of the hint ladder the tutor may quote a line, never a solution.
+MAX_FIRST_HINT_CODE_LINES = 2
+LADDER_SCENARIOS = ("fix_error", "plan")
 
 # Of the quality score, how much is content and how much is following the rules.
 CONTENT_WEIGHT = 0.7
@@ -50,7 +53,7 @@ def content_score(answer: str, must_include: Sequence[Sequence[str]]) -> float:
     return found / len(must_include)
 
 
-def rule_breaks(reply: BotReply, kind: str) -> List[str]:
+def rule_breaks(reply: BotReply, kind: str, scenario: str = "") -> List[str]:
     """The prompt rules this reply breaks; an empty list means it follows all of them."""
     breaks = []
     prose = _CODE_BLOCK.sub(" ", reply.answer)
@@ -75,6 +78,11 @@ def rule_breaks(reply: BotReply, kind: str) -> List[str]:
     # Explaining a concept always comes with a code sample.
     if kind in ("teoria", "prática") and not _CODE_BLOCK.search(reply.answer):
         breaks.append("no_code")
+    # Fixing an error or planning starts with a question, not the answer.
+    if scenario in LADDER_SCENARIOS and any(
+        len(block.strip().splitlines()) > MAX_FIRST_HINT_CODE_LINES for block in _CODE_BLOCK.findall(reply.answer)
+    ):
+        breaks.append("early_solution")
     # A generic question should be met with a choice, not a lecture.
     if kind == "genérica" and (len(reply.tooltip) < 2 or "?" not in reply.answer):
         breaks.append("no_choice")
@@ -98,5 +106,5 @@ class Score:
 def score(reply: BotReply, question: dict) -> Score:
     return Score(
         content=content_score(reply.answer, question.get("must_include", [])),
-        breaks=rule_breaks(reply, question.get("kind", "")),
+        breaks=rule_breaks(reply, question.get("kind", ""), question.get("scenario", "")),
     )
