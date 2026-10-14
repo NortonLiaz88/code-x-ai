@@ -15,7 +15,7 @@ class ChatService:
 
     async def handle_message(self, session_id: str, message: Message):
         history, existing = self._start_turn(session_id, message)
-        bot_reply = self.model_wrapper.chat_with_model(message, history)
+        bot_reply = self.model_wrapper.chat_with_model(message, history).without_echo(message.content)
         self._finish_turn(session_id, existing, bot_reply)
         return {**bot_reply.model_dump(), **model_info()}
 
@@ -26,8 +26,9 @@ class ChatService:
             if kind == "delta":
                 yield "delta", {"text": value}
             else:
-                self._finish_turn(session_id, existing, value)
-                yield "done", {**value.model_dump(), **model_info()}
+                reply = value.without_echo(message.content)
+                self._finish_turn(session_id, existing, reply)
+                yield "done", {**reply.model_dump(), **model_info()}
 
     @staticmethod
     def _start_turn(session_id: str, message: Message) -> Tuple[List[Message], Optional[Session]]:
