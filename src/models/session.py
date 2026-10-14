@@ -12,6 +12,10 @@ class Session(BaseModel):
     id: str
     messages: List[Message] = []
     topic: Optional[str] = None
+    # The learning scenario (see src/infra/llm/scenarios.py) and the index of
+    # the message where it began, which sets the hint level.
+    scenario: Optional[str] = None
+    scenario_start: int = 0
     created_at: datetime = Field(default_factory=datetime.utcnow)
     
     class Config:
