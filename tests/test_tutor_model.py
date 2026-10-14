@@ -191,3 +191,18 @@ def test_an_answer_already_given_becomes_a_question():
     assert repeated.without_repeat(history).tooltip == ["Variáveis"]
     fresh = BotReply(answer="Um laço repete código.")
     assert fresh.without_repeat(history).answer == "Um laço repete código."
+
+
+def test_the_conversation_topic_reaches_the_prompt():
+    seen = {}
+
+    class Recorder(FakeListChatModel):
+        def _call(self, messages, stop=None, run_manager=None, **kwargs):
+            seen["prompt"] = messages[0].content
+            return super()._call(messages, stop, run_manager, **kwargs)
+
+    model = TutorModel(chat=Recorder(responses=['{"answer": "ok", "tooltip": []}', '{"answer": "ok", "tooltip": []}']))
+    model.chat_with_model(Message(role="user", content="condição"), [], topic="Laços de repetição")
+    assert "Assunto atual da conversa: Laços de repetição" in seen["prompt"]
+    model.chat_with_model(Message(role="user", content="Oi"), [])
+    assert "Assunto atual da conversa: nenhum ainda" in seen["prompt"]

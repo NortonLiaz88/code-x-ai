@@ -31,7 +31,7 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
         "push_message",
         classmethod(lambda cls, session_id, message: stored.setdefault("pushed", []).append(message)),
     )
-    def fake_model(message, history):
+    def fake_model(message, history, topic=""):
         stored["history"] = history
         return BotReply(answer="Um laço repete código.", tooltip=["for", "while"], topic="Laços")
 
@@ -77,7 +77,7 @@ def test_an_existing_topic_is_kept(monkeypatch):
     monkeypatch.setattr(
         chat.model_wrapper,
         "chat_with_model",
-        lambda message, history: BotReply(answer="ok", tooltip=[], topic="Recursão"),
+        lambda message, history, topic="": BotReply(answer="ok", tooltip=[], topic="Recursão"),
     )
 
     response = TestClient(main.app).post("/response", json={"session_id": "s1", "message": "E recursão?"})
