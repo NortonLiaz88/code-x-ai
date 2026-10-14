@@ -56,7 +56,7 @@ pytest -q
 
 ## Benchmark
 
-`benchmark/questions.json` holds 44 questions in Portuguese about programming basics, algorithms and data structures. Each one lists the ideas a good answer must contain. Four are generic questions, where the tutor should ask which part to explain first. To compare models on them:
+`benchmark/questions.json` holds 55 questions in Portuguese about programming basics, algorithms and data structures. Each one lists the ideas a good answer must contain. Four are generic questions, where the tutor should ask which part to explain first. Eight are help questions asked in a scenario (`fix_error`, `plan`, `read_code`); in Fix an error and Plan a solution, a first answer with more than 2 lines of code counts as an early solution. To compare models on them:
 
 ```bash
 cp benchmark/models.example.json benchmark/models.json   # list the models, add hosted prices
@@ -68,5 +68,7 @@ It asks each question with the production prompt and prints one row per model:
 - **Speed and length:** median and p95 latency, and median answer length.
 - **Failures:** parse failures and errors.
 - **Cost per conversation,** for models with prices.
+
+Below the table it prints each model's quality per scenario, so a weak scenario doesn't hide in the average.
 
 Ollama models must already be pulled. Groq models need `API_KEY`. A model that can't be built or reached is listed as skipped.

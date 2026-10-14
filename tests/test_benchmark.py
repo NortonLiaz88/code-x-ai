@@ -8,6 +8,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel  #
 
 from benchmark import run  # noqa: E402
 from benchmark.scoring import content_score, has_term, normalize, rule_breaks, score  # noqa: E402
+from src.infra.llm.scenarios import SCENARIOS  # noqa: E402
 from src.infra.llm.tutor_model import TutorModel  # noqa: E402
 from src.models.bot_reply import BotReply  # noqa: E402
 
@@ -22,10 +23,11 @@ def reply(answer, tooltip=("Ver exemplo",), topic="Pilhas"):
 
 
 def test_the_set_has_30_to_50_questions_each_with_expected_ideas():
-    assert 30 <= len(QUESTIONS) <= 50
+    assert 30 <= len(QUESTIONS) <= 60
     assert len({q["id"] for q in QUESTIONS}) == len(QUESTIONS)
     for question in QUESTIONS:
-        assert question["kind"] in {"teoria", "prática", "genérica", "fora do tema"}
+        assert question["kind"] in {"teoria", "prática", "genérica", "fora do tema", "ajuda"}
+        assert question.get("scenario", "general") in SCENARIOS
         if question["kind"] != "genérica":
             assert question["must_include"] and all(question["must_include"])
 
@@ -119,7 +121,7 @@ def test_a_model_that_cannot_be_built_or_reached_is_skipped(monkeypatch):
     assert no_key.skipped and "API_KEY" in no_key.skipped
 
     class Down:
-        def ask(self, message, history):
+        def ask(self, message, history, **context):
             raise ConnectionError("connection refused")
 
     down = run.run_model({"provider": "ollama", "model": "x"}, QUESTIONS[:3], tutor=Down())
@@ -144,3 +146,27 @@ def test_an_explanation_without_code_breaks_the_rule():
     assert "no_code" in rule_breaks(plain, "teoria")
     assert "no_code" not in rule_breaks(with_code, "teoria")
     assert "no_code" not in rule_breaks(plain, "genérica")
+
+
+def test_a_first_hint_with_the_solution_breaks_the_ladder():
+    question_line = reply("Em que linha `total` recebe o primeiro valor?\n```python\ntotal = total + n\n```", topic="Variáveis")
+    solution = reply("Crie `total` antes:\n```python\ntotal = 0\nfor n in [1, 2, 3]:\n    total = total + n\n```", topic="Variáveis")
+    assert "early_solution" not in rule_breaks(question_line, "ajuda", "fix_error")
+    assert "early_solution" in rule_breaks(solution, "ajuda", "fix_error")
+    assert "early_solution" in rule_breaks(solution, "ajuda", "plan")
+    assert "early_solution" not in rule_breaks(solution, "ajuda", "read_code")
+
+
+def test_each_question_is_asked_in_its_scenario_and_reported_per_scenario():
+    asked = []
+
+    class Recorder:
+        def ask(self, message, history, scenario="general"):
+            asked.append(scenario)
+            return fake_tutor("Qual linha?").ask(message, history)
+
+    questions = [q for q in QUESTIONS if q["id"] in ("fix-01", "var-01")]
+    result = run.run_model({"name": "Fake", "provider": "ollama", "model": "fake"}, questions, tutor=Recorder())
+
+    assert sorted(asked) == ["fix_error", "general"]
+    assert "fix_error" in run.by_scenario([({}, result, 5)])
