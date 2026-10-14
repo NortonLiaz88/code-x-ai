@@ -96,6 +96,8 @@ def test_the_stream_route_sends_deltas_and_saves_the_turn(monkeypatch):
             "tooltip": ["push", "pop"],
             "topic": "Pilhas",
             "scenario": "concept",
+            "subject": None,
+            "suggested_subject": None,
             "provider": "ollama",
             "model": "qwen2.5:7b",
         },

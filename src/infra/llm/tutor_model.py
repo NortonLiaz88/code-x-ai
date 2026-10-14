@@ -10,6 +10,7 @@ from langchain_core.prompts import PromptTemplate
 from src.infra.llm.prompt import instructions, stream_instructions
 from src.infra.llm.provider import build_chat_model
 from src.infra.llm.scenarios import GENERAL, hint_level, scenario_rules
+from src.infra.llm.subjects import subject_rules
 from src.infra.llm.stream_split import MetaSplitter
 from src.models.bot_reply import BotReply, parser
 from src.models.session import Message
@@ -63,13 +64,20 @@ class TutorModel:
 
     @classmethod
     def prompt_values(
-        cls, message: Message, session_messages: List[Message], topic: str, scenario: str, scenario_history: List[Message]
+        cls,
+        message: Message,
+        session_messages: List[Message],
+        topic: str,
+        scenario: str,
+        scenario_history: List[Message],
+        subject: Optional[str] = None,
     ) -> dict:
         return {
             "user_question": message.content,
             "history": cls.parse_history(session_messages),
             "topic": cls.topic_line(topic),
             "scenario": scenario_rules(scenario, hint_level(scenario_history)),
+            "subject": subject_rules(subject),
         }
 
     def chat_with_model(
@@ -79,8 +87,9 @@ class TutorModel:
         topic: str = "",
         scenario: str = GENERAL,
         scenario_history: Optional[List[Message]] = None,
+        subject: Optional[str] = None,
     ) -> BotReply:
-        return self.ask(message, session_messages, topic, scenario, scenario_history).reply
+        return self.ask(message, session_messages, topic, scenario, scenario_history, subject).reply
 
     def ask(
         self,
@@ -89,6 +98,7 @@ class TutorModel:
         topic: str = "",
         scenario: str = GENERAL,
         scenario_history: Optional[List[Message]] = None,
+        subject: Optional[str] = None,
     ) -> TutorAnswer:
         """The reply plus what the benchmark measures: schema kept or not, and token use.
 
@@ -96,13 +106,14 @@ class TutorModel:
         it sets the hint level. It defaults to the whole history."""
         prompt = PromptTemplate(
             template=instructions,
-            input_variables=["user_question", "history", "topic", "scenario"],
+            input_variables=["user_question", "history", "topic", "scenario", "subject"],
             partial_variables={"format_instructions": parser.get_format_instructions()},
         )
         output = (prompt | self.chat).invoke(
             self.prompt_values(
                 message, session_messages, topic, scenario,
                 session_messages if scenario_history is None else scenario_history,
+                subject,
             )
         )
         usage = getattr(output, "usage_metadata", None) or {}
@@ -144,10 +155,11 @@ class TutorModel:
         topic: str = "",
         scenario: str = GENERAL,
         scenario_history: Optional[List[Message]] = None,
+        subject: Optional[str] = None,
     ) -> AsyncIterator[Tuple[str, Union[str, BotReply]]]:
         """Yields ("delta", text) while the model writes, then ("done", BotReply)."""
         prompt = PromptTemplate(
-            template=stream_instructions, input_variables=["user_question", "history", "topic", "scenario"]
+            template=stream_instructions, input_variables=["user_question", "history", "topic", "scenario", "subject"]
         )
         chain = prompt | self.stream_chat
         splitter = MetaSplitter()
@@ -155,6 +167,7 @@ class TutorModel:
             self.prompt_values(
                 message, session_messages, topic, scenario,
                 session_messages if scenario_history is None else scenario_history,
+                subject,
             )
         ):
             text = splitter.feed(chunk.content if isinstance(chunk.content, str) else "")

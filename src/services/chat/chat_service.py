@@ -4,6 +4,7 @@ from typing import AsyncIterator, List, Optional, Tuple
 
 from src.infra.llm.provider import model_info
 from src.infra.llm.scenarios import GENERAL, classify
+from src.infra.llm.subjects import classify_subject, redirect_answer, redirect_to
 from src.infra.repository.session_repository import SessionRepository
 from src.models.bot_reply import BotReply
 from src.models.session import Message, Session
@@ -17,6 +18,9 @@ class Turn:
     existing: Optional[Session]
     scenario: str
     scenario_start: int
+    subject: Optional[str] = None
+    # Another agent's subject when the question belongs there.
+    redirect: Optional[str] = None
 
     @property
     def scenario_history(self) -> List[Message]:
@@ -27,19 +31,32 @@ class ChatService:
     def __init__(self, model_wrapper):
         self.model_wrapper = model_wrapper
 
-    async def handle_message(self, session_id: str, message: Message, scenario: Optional[str] = None):
-        turn = self._start_turn(session_id, message, scenario)
-        bot_reply = self._clean(
-            self.model_wrapper.chat_with_model(message, turn.history, **self._context(turn)), message, turn.history
-        )
+    async def handle_message(
+        self, session_id: str, message: Message, scenario: Optional[str] = None, subject: Optional[str] = None
+    ):
+        turn = self._start_turn(session_id, message, scenario, subject)
+        if turn.redirect:
+            bot_reply = self._redirect(turn)
+        else:
+            bot_reply = self._clean(
+                self.model_wrapper.chat_with_model(message, turn.history, **self._context(turn)),
+                message,
+                turn.history,
+            )
         self._finish_turn(session_id, turn.existing, bot_reply)
         return self._payload(bot_reply, turn)
 
     async def handle_message_stream(
-        self, session_id: str, message: Message, scenario: Optional[str] = None
+        self, session_id: str, message: Message, scenario: Optional[str] = None, subject: Optional[str] = None
     ) -> AsyncIterator[Tuple[str, dict]]:
         """Yields ("delta", {"text"}) while the tutor writes, then ("done", reply with provider and model)."""
-        turn = self._start_turn(session_id, message, scenario)
+        turn = self._start_turn(session_id, message, scenario, subject)
+        if turn.redirect:
+            reply = self._redirect(turn)
+            self._finish_turn(session_id, turn.existing, reply)
+            yield "delta", {"text": reply.answer}
+            yield "done", self._payload(reply, turn)
+            return
         async for kind, value in self.model_wrapper.stream_with_model(message, turn.history, **self._context(turn)):
             if kind == "delta":
                 yield "delta", {"text": value}
@@ -51,7 +68,18 @@ class ChatService:
 
     @staticmethod
     def _payload(reply: BotReply, turn: Turn) -> dict:
-        return {**reply.model_dump(), "scenario": turn.scenario, **model_info()}
+        return {
+            **reply.model_dump(),
+            "scenario": turn.scenario,
+            "subject": turn.subject,
+            "suggested_subject": turn.redirect,
+            **model_info(),
+        }
+
+    @staticmethod
+    def _redirect(turn: Turn) -> BotReply:
+        # No model call: the student is sent to the agent that owns the subject.
+        return BotReply(answer=redirect_answer(turn.redirect), tooltip=[], topic="")
 
     @classmethod
     def _context(cls, turn: Turn) -> dict:
@@ -59,6 +87,7 @@ class ChatService:
             "topic": cls._topic(turn.existing),
             "scenario": turn.scenario,
             "scenario_history": turn.scenario_history,
+            "subject": turn.subject,
         }
 
     @staticmethod
@@ -84,8 +113,26 @@ class ChatService:
         picked = classify(message.content)
         return (picked, start) if picked == current else (picked, count)
 
+    @staticmethod
+    def pick_subject(
+        existing: Optional[Session], message: Message, requested: Optional[str]
+    ) -> Tuple[Optional[str], Optional[str]]:
+        """The conversation's subject and, when the message belongs to another
+        agent, that agent. The student's pick wins; a subject read from the
+        first messages then sticks."""
+        subject = requested or (existing.subject if existing else None)
+        if subject:
+            return subject, redirect_to(subject, message.content)
+        return classify_subject(message.content), None
+
     @classmethod
-    def _start_turn(cls, session_id: str, message: Message, requested: Optional[str] = None) -> Turn:
+    def _start_turn(
+        cls,
+        session_id: str,
+        message: Message,
+        requested: Optional[str] = None,
+        requested_subject: Optional[str] = None,
+    ) -> Turn:
         session = Session(id=session_id)
         existing = SessionRepository.get_session(session_id=session.id)
         if not existing:
@@ -94,13 +141,26 @@ class ChatService:
             session.messages = existing.messages
 
         scenario, start = cls.pick_scenario(existing, message, requested)
+        subject, redirect = cls.pick_subject(existing, message, requested_subject)
+        updates = {}
         if not existing or (scenario, start) != (existing.scenario, existing.scenario_start):
-            SessionRepository.update_session(session_id, {"scenario": scenario, "scenario_start": start})
+            updates.update({"scenario": scenario, "scenario_start": start})
+        if subject and subject != (existing.subject if existing else None):
+            updates["subject"] = subject
+        if updates:
+            SessionRepository.update_session(session_id, updates)
 
         # The question goes in the prompt on its own; history is what came before it.
         history = list(session.messages)
         SessionRepository.push_message(session_id, message)
-        return Turn(history=history, existing=existing, scenario=scenario, scenario_start=start)
+        return Turn(
+            history=history,
+            existing=existing,
+            scenario=scenario,
+            scenario_start=start,
+            subject=subject,
+            redirect=redirect,
+        )
 
     @staticmethod
     def _finish_turn(session_id: str, existing: Optional[Session], bot_reply: BotReply) -> None:

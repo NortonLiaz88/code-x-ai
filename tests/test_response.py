@@ -47,6 +47,8 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
                 "tooltip": ["for", "while"],
                 "topic": "Laços",
                 "scenario": "concept",
+                "subject": None,
+                "suggested_subject": None,
                 "provider": "ollama",
                 "model": "qwen2.5:7b",
             }

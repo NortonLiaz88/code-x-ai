@@ -16,6 +16,8 @@ class Session(BaseModel):
     # the message where it began, which sets the hint level.
     scenario: Optional[str] = None
     scenario_start: int = 0
+    # The subject agent (see src/infra/llm/subjects.py), None until known.
+    subject: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     
     class Config:
