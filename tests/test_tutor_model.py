@@ -152,3 +152,11 @@ def test_a_markdown_answer_with_a_code_block_is_kept_as_is():
     reply = model.chat_with_model(Message(role="user", content="?"), [])
 
     assert reply.answer == "Um **laço** repete código:\n```python\nfor i in range(3):\n    print(i)\n```"
+
+
+def test_a_greeting_is_not_a_topic():
+    from src.models.bot_reply import BotReply
+
+    for topic in ["Boas-vindas", "Bem-vindo!", "Saudação", "Welcome"]:
+        assert BotReply(answer="Olá!", topic=topic).topic == ""
+    assert BotReply(answer="ok", topic="Bem-vindo ao Python").topic == "Bem-vindo ao Python"
