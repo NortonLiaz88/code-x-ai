@@ -111,7 +111,7 @@ def test_a_failing_model_ends_the_stream_with_an_error(monkeypatch):
     monkeypatch.setattr(SessionRepository, "create_session", classmethod(lambda cls, session: None))
     monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, s, m: None))
 
-    async def broken(message, history):
+    async def broken(message, history, topic=""):
         raise RuntimeError("model down")
         yield  # pragma: no cover
 

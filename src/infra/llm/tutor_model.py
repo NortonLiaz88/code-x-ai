@@ -56,18 +56,26 @@ class TutorModel:
                 history += "Humano:" + message.content + "\n"
         return history
 
-    def chat_with_model(self, message: Message, session_messages: List[Message]) -> BotReply:
-        return self.ask(message, session_messages).reply
+    @staticmethod
+    def topic_line(topic: str) -> str:
+        return topic.strip() or "nenhum ainda"
 
-    def ask(self, message: Message, session_messages: List[Message]) -> TutorAnswer:
+    def chat_with_model(self, message: Message, session_messages: List[Message], topic: str = "") -> BotReply:
+        return self.ask(message, session_messages, topic).reply
+
+    def ask(self, message: Message, session_messages: List[Message], topic: str = "") -> TutorAnswer:
         """The reply plus what the benchmark measures: schema kept or not, and token use."""
         prompt = PromptTemplate(
             template=instructions,
-            input_variables=["user_question", "history"],
+            input_variables=["user_question", "history", "topic"],
             partial_variables={"format_instructions": parser.get_format_instructions()},
         )
         output = (prompt | self.chat).invoke(
-            {"user_question": message.content, "history": self.parse_history(session_messages)}
+            {
+                "user_question": message.content,
+                "history": self.parse_history(session_messages),
+                "topic": self.topic_line(topic),
+            }
         )
         usage = getattr(output, "usage_metadata", None) or {}
         raw = output.content if isinstance(output.content, str) else str(output.content)
@@ -102,14 +110,18 @@ class TutorModel:
         return BotReply(answer=text or "Não consegui gerar uma resposta agora. Tente de novo.", tooltip=[])
 
     async def stream_with_model(
-        self, message: Message, session_messages: List[Message]
+        self, message: Message, session_messages: List[Message], topic: str = ""
     ) -> AsyncIterator[Tuple[str, Union[str, BotReply]]]:
         """Yields ("delta", text) while the model writes, then ("done", BotReply)."""
-        prompt = PromptTemplate(template=stream_instructions, input_variables=["user_question", "history"])
+        prompt = PromptTemplate(template=stream_instructions, input_variables=["user_question", "history", "topic"])
         chain = prompt | self.stream_chat
         splitter = MetaSplitter()
         async for chunk in chain.astream(
-            {"user_question": message.content, "history": self.parse_history(session_messages)}
+            {
+                "user_question": message.content,
+                "history": self.parse_history(session_messages),
+                "topic": self.topic_line(topic),
+            }
         ):
             text = splitter.feed(chunk.content if isinstance(chunk.content, str) else "")
             if text:
