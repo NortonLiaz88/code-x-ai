@@ -5,6 +5,15 @@ from pydantic import BaseModel, Field, field_validator
 
 MAX_QUICK_REPLIES = 3
 
+# A greeting is not a subject. The first topic names the conversation for
+# good, so one of these would title it "Boas-vindas" in the app and history.
+_GREETING_TOPICS = {
+    "boas-vindas", "boas vindas", "bem-vindo", "bem vindo", "bem-vinda", "bem vinda",
+    "saudação", "saudações", "saudacao", "cumprimento", "cumprimentos",
+    "olá", "ola", "oi", "apresentação", "introdução", "conversa", "geral",
+    "welcome", "greeting", "greetings", "hello", "introduction",
+}
+
 
 class BotReply(BaseModel):
     answer: str = Field(description="Sua resposta à pergunta do usuário, curta e literal.")
@@ -31,7 +40,10 @@ class BotReply(BaseModel):
     @field_validator("topic", mode="before")
     @classmethod
     def clean_topic(cls, value):
-        return str(value or "").strip()
+        topic = str(value or "").strip()
+        if topic.strip(" .!").lower() in _GREETING_TOPICS:
+            return ""
+        return topic
 
 
 parser = PydanticOutputParser(pydantic_object=BotReply)
