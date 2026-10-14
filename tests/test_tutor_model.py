@@ -169,3 +169,25 @@ def test_quick_replies_never_speak_for_the_student():
     assert reply.tooltip == ["Variáveis", "Laços"]
     assert reply.without_echo("o que é um laço?").tooltip == ["Variáveis", "Laços"]
     assert reply.without_echo("Variáveis").tooltip == ["Laços"]
+
+
+def test_format_placeholders_are_not_quick_replies_or_topics():
+    from src.models.bot_reply import BotReply
+
+    reply = BotReply(answer="ok", tooltip=["resposta rápida", "for"], topic="tópico")
+    assert reply.tooltip == ["for"]
+    assert reply.topic == ""
+
+
+def test_an_answer_already_given_becomes_a_question():
+    from src.models.bot_reply import REPEAT_ANSWER, BotReply
+
+    history = [
+        Message(role="user", content="IPC"),
+        Message(role="assistant", content="O IPC mede a inflação mensal."),
+    ]
+    repeated = BotReply(answer="O IPC mede a inflação mensal. ", tooltip=["Variáveis"])
+    assert repeated.without_repeat(history).answer == REPEAT_ANSWER
+    assert repeated.without_repeat(history).tooltip == ["Variáveis"]
+    fresh = BotReply(answer="Um laço repete código.")
+    assert fresh.without_repeat(history).answer == "Um laço repete código."

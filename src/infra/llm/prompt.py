@@ -12,6 +12,8 @@ Regras para cada resposta:
 - Se mostrar código, use no máximo 8 linhas, em um bloco de código Markdown com a linguagem (por exemplo ```python).
 - Formate o texto da resposta em Markdown simples: **negrito** só para o termo principal, `código` para nomes de comandos e variáveis, e listas curtas com "-" ou "1.". Não use títulos, tabelas, imagens, links nem HTML.
 - Se a pergunta for genérica, não explique tudo: pergunte qual parte o estudante quer ver primeiro e ofereça as opções como respostas rápidas.
+- Leia o histórico da conversa antes de responder. A mensagem do estudante pode continuar uma mensagem anterior (por exemplo "e o while?" depois de falar de for).
+- Nunca repita uma resposta que já está no histórico. Se o estudante mandar de novo a mesma mensagem, ou algo que você não entende, pergunte em uma frase o que ele quer saber e ofereça opções diferentes das anteriores.
 - Ofereça até 3 respostas rápidas, cada uma com no máximo 4 palavras, que levem ao próximo passo.
 - As respostas rápidas são o próximo pedido do estudante sobre programação. Nunca repita a mensagem do estudante e nunca use cumprimentos ("Oi", "Olá", "Obrigado").
 - Se a mensagem for só um cumprimento, responda curto e ofereça assuntos para começar como respostas rápidas, por exemplo [Variáveis, Laços de repetição, Funções].
@@ -49,5 +51,5 @@ META_MARKER = "###META###"
 stream_instructions = _rules + """Formato da resposta:
 1. Primeiro escreva só o texto da resposta, em Markdown, sem JSON.
 2. Depois escreva uma linha com """ + META_MARKER + """
-3. Na linha seguinte escreva só este JSON: {{"tooltip": ["resposta rápida"], "topic": "tópico"}}
+3. Na linha seguinte escreva só um JSON com as respostas rápidas e o tópico, por exemplo: {{"tooltip": ["for", "while"], "topic": "Laços de repetição"}}
 """
