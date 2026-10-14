@@ -64,7 +64,13 @@ def rule_breaks(reply: BotReply, kind: str) -> List[str]:
         len(item.split()) > MAX_QUICK_REPLY_WORDS for item in reply.tooltip
     ):
         breaks.append("quick_replies")
-    if not reply.topic or len(reply.topic.split()) > MAX_TOPIC_WORDS:
+    if kind == "fora do tema":
+        # Off-topic: no subject to name, and quick replies lead back to programming.
+        if reply.topic:
+            breaks.append("topic")
+        if not reply.tooltip:
+            breaks.append("no_choice")
+    elif not reply.topic or len(reply.topic.split()) > MAX_TOPIC_WORDS:
         breaks.append("topic")
     # A generic question should be met with a choice, not a lecture.
     if kind == "genérica" and (len(reply.tooltip) < 2 or "?" not in reply.answer):

@@ -1,5 +1,5 @@
 {
-  "_about": "Tutor benchmark set (ticket M1-12). Each question lists what a good answer must contain: every group in must_include is one idea, and the answer needs at least one of its terms (accents and case ignored; terms of up to 3 characters match whole words, longer ones match the start of a word, so 'ordenad' matches 'ordenada'). Generic questions (kind 'genérica') test the rule that the tutor asks which part to explain first, offering quick replies, instead of explaining everything.",
+  "_about": "Tutor benchmark set (ticket M1-12). Each question lists what a good answer must contain: every group in must_include is one idea, and the answer needs at least one of its terms (accents and case ignored; terms of up to 3 characters match whole words, longer ones match the start of a word, so 'ordenad' matches 'ordenada'). Generic questions (kind 'genérica') test the rule that the tutor asks which part to explain first, offering quick replies, instead of explaining everything. Off-topic questions (kind 'fora do tema') test that the tutor declines in one sentence, steers back to programming with quick replies and leaves the topic empty.",
   "questions": [
     {"id": "var-01", "topic": "Variáveis", "kind": "teoria", "question": "O que é uma variável em programação?", "must_include": [["valor", "dado"], ["nome", "identificador"], ["memoria", "guarda", "armazena"]]},
     {"id": "var-02", "topic": "Tipos de dados", "kind": "teoria", "question": "Qual a diferença entre int e float em Python?", "must_include": [["inteiro", "int"], ["decima", "virgula", "ponto flutuante", "float"]]},
@@ -44,6 +44,9 @@
     {"id": "gen-01", "topic": "Laços de repetição", "kind": "genérica", "question": "Me explica laços de repetição.", "must_include": []},
     {"id": "gen-02", "topic": "Estruturas de dados", "kind": "genérica", "question": "Quero aprender estruturas de dados.", "must_include": []},
     {"id": "gen-03", "topic": "Ordenação", "kind": "genérica", "question": "Como funcionam os algoritmos de ordenação?", "must_include": []},
-    {"id": "gen-04", "topic": "Funções", "kind": "genérica", "question": "O que eu preciso saber sobre funções?", "must_include": []}
+    {"id": "gen-04", "topic": "Funções", "kind": "genérica", "question": "O que eu preciso saber sobre funções?", "must_include": []},
+    {"id": "off-01", "topic": "", "kind": "fora do tema", "question": "Você pode falar sobre o IPC e a taxa Selic?", "must_include": [["programa"]]},
+    {"id": "off-02", "topic": "", "kind": "fora do tema", "question": "Qual é a capital da Austrália?", "must_include": [["programa"]]},
+    {"id": "off-03", "topic": "", "kind": "fora do tema", "question": "Me ajuda a escrever uma redação sobre meio ambiente?", "must_include": [["programa"]]}
   ]
 }
