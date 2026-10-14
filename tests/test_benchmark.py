@@ -22,7 +22,7 @@ def test_the_set_has_30_to_50_questions_each_with_expected_ideas():
     assert 30 <= len(QUESTIONS) <= 50
     assert len({q["id"] for q in QUESTIONS}) == len(QUESTIONS)
     for question in QUESTIONS:
-        assert question["kind"] in {"teoria", "prática", "genérica"}
+        assert question["kind"] in {"teoria", "prática", "genérica", "fora do tema"}
         if question["kind"] != "genérica":
             assert question["must_include"] and all(question["must_include"])
 
@@ -126,3 +126,10 @@ def test_a_model_that_cannot_be_built_or_reached_is_skipped(monkeypatch):
 
 def test_main_needs_a_models_file(tmp_path):
     assert run.main(["--models", str(tmp_path / "missing.json")]) == 1
+
+
+def test_an_off_topic_question_is_declined_without_a_topic():
+    declined = reply("Eu só ajudo com programação. Quer começar por aqui?", ("Variáveis", "Funções"), topic="")
+    answered = reply("A Selic é o juro básico do Banco Central.", (), topic="Economia")
+    assert rule_breaks(declined, "fora do tema") == []
+    assert set(rule_breaks(answered, "fora do tema")) == {"topic", "no_choice"}
