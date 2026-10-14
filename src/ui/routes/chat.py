@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from src.infra.llm.scenarios import Scenario
+from src.infra.llm.subjects import Subject
 from src.infra.llm.tutor_model import TutorModel
 from src.models.session import Message
 from src.services.chat.chat_service import ChatService
@@ -22,6 +23,8 @@ class ChatRequest(BaseModel):
     session_id: str
     # Picked by the student; when absent the tutor reads it from the message.
     scenario: Optional[Scenario] = None
+    # The subject agent the student opened; when absent the tutor reads it from the message.
+    subject: Optional[Subject] = None
 
 
 @router.post("/response")
@@ -29,7 +32,7 @@ async def message(request: ChatRequest):
     service = ChatService(model_wrapper=model_wrapper)
     message = Message(role="user", content=request.message)
     response = await service.handle_message(
-        session_id=request.session_id, message=message, scenario=request.scenario
+        session_id=request.session_id, message=message, scenario=request.scenario, subject=request.subject
     )
     return {"messages": [response]}
 
@@ -47,7 +50,7 @@ async def message_stream(request: ChatRequest):
     async def events():
         try:
             async for event, data in service.handle_message_stream(
-                session_id=request.session_id, message=message, scenario=request.scenario
+                session_id=request.session_id, message=message, scenario=request.scenario, subject=request.subject
             ):
                 yield sse(event, data)
         except Exception:

@@ -98,7 +98,7 @@ def scenario_rules(scenario: str, level: int = 1) -> str:
     return rules.format(ladder=f"Nível de ajuda atual: {level} de {MAX_HINT_LEVEL}.\n{steps}")
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     text = unicodedata.normalize("NFKD", text.lower())
     return "".join(c for c in text if not unicodedata.combining(c))
 
@@ -136,15 +136,15 @@ def has_code(text: str) -> bool:
 
 def classify(text: str) -> Scenario:
     """Picks the scenario from a free-text message, without a model call."""
-    plain = _plain(text)
-    if _ERROR.search(plain):
+    words = plain(text)
+    if _ERROR.search(words):
         return "fix_error"
     if has_code(text):
         return "read_code"
-    if _PRACTICE.search(plain):
+    if _PRACTICE.search(words):
         return "practice"
-    if _PLAN.search(plain):
+    if _PLAN.search(words):
         return "plan"
-    if _CONCEPT.search(plain):
+    if _CONCEPT.search(words):
         return "concept"
     return GENERAL

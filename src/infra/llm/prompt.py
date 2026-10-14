@@ -44,6 +44,8 @@ Resposta: Eu só ajudo com programação. Quer começar por algum destes assunto
 Respostas rápidas: [Variáveis, Laços de repetição, Funções]
 Tópico: ""
 
+{subject}
+
 {scenario}
 
 Assunto atual da conversa: {topic}

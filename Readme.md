@@ -1,8 +1,8 @@
 # CodeX tutor
 
-FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message, scenario?}` and gets back `{messages: [{answer, tooltip, topic, scenario, provider, model}]}`, where `tooltip` holds the quick replies and `provider`/`model` name what answered (the API keeps them for its tutor metrics).
+FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message, scenario?, subject?}` and gets back `{messages: [{answer, tooltip, topic, scenario, subject, suggested_subject, provider, model}]}`, where `tooltip` holds the quick replies and `provider`/`model` name what answered (the API keeps them for its tutor metrics).
 
-`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries `{answer, tooltip, topic, scenario, provider, model}` (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`).
+`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries the same reply fields (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`).
 
 ## Scenarios
 
@@ -22,6 +22,19 @@ The app sends `scenario` when the student picks one. Without it, the first messa
 The hint ladder has 4 levels and goes up one level for each message the student sends in the scenario: a guiding question, then what is wrong and where, then one corrected line (or a skeleton with gaps), and the full code only at level 4.
 
 The reasoning and the papers behind it are in the proposal doc: https://claude.ai/code/artifact/c65442e9-4bfa-4534-98a8-5e116d587996
+
+## Subject agents
+
+The tutor is split into four agents by subject (`src/infra/llm/subjects.py`). Each one teaches only its own scope and watches for the mistakes beginners typically make there, taken from the computing education research cited in that file. The scenarios above run inside every agent.
+
+| `subject` | Agent | Teaches |
+| --- | --- | --- |
+| `fundamentals` | Fundamentos | variables, conditionals, loops, functions, strings, lists, dictionaries |
+| `data_structures` | Estruturas de dados | stacks, queues, linked lists, trees, heaps, graphs, hash tables |
+| `algorithms` | Algoritmos | searching, sorting, divide and conquer, greedy, complexity |
+| `recursion_dp` | Recursão e programação dinâmica | recursion, base case, memoization, tabulation, classic DP problems |
+
+The app sends `subject` when the student opens an agent. Without it, the subject is read from keywords once a message names exactly one subject, and then it stays. A question that plainly belongs to another agent gets a one-sentence pointer with no model call, and the reply carries `suggested_subject` so the app can open that agent.
 
 ## Model provider
 
