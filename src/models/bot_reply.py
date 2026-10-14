@@ -15,6 +15,18 @@ _GREETING_TOPICS = {
 }
 
 
+# Small talk the student would say, never a next step about programming.
+_SMALL_TALK = {
+    "oi", "olá", "ola", "oie", "e aí", "eai", "bom dia", "boa tarde", "boa noite",
+    "tudo bem", "tudo bem?", "obrigado", "obrigada", "valeu", "tchau", "até mais",
+    "hi", "hello", "thanks", "bye",
+}
+
+
+def _plain(text: str) -> str:
+    return " ".join(str(text).lower().strip(" .!?,;").split())
+
+
 class BotReply(BaseModel):
     answer: str = Field(description="Sua resposta à pergunta do usuário, curta e literal.")
     tooltip: List[str] = Field(
@@ -35,7 +47,14 @@ class BotReply(BaseModel):
         if not value:
             return []
         replies = [str(item).strip() for item in value if str(item).strip()]
+        replies = [reply for reply in replies if _plain(reply) not in _SMALL_TALK]
         return replies[:MAX_QUICK_REPLIES]
+
+    def without_echo(self, question: str) -> "BotReply":
+        """Drops quick replies that repeat what the student just sent: tapping
+        one would send the same message again, as if the tutor spoke for them."""
+        asked = _plain(question)
+        return self.model_copy(update={"tooltip": [r for r in self.tooltip if _plain(r) != asked]})
 
     @field_validator("topic", mode="before")
     @classmethod

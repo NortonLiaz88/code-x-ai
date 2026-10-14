@@ -160,3 +160,12 @@ def test_a_greeting_is_not_a_topic():
     for topic in ["Boas-vindas", "Bem-vindo!", "Saudação", "Welcome"]:
         assert BotReply(answer="Olá!", topic=topic).topic == ""
     assert BotReply(answer="ok", topic="Bem-vindo ao Python").topic == "Bem-vindo ao Python"
+
+
+def test_quick_replies_never_speak_for_the_student():
+    from src.models.bot_reply import BotReply
+
+    reply = BotReply(answer="Olá!", tooltip=["Oi", "Olá!", "Obrigado", "Variáveis", "Laços"])
+    assert reply.tooltip == ["Variáveis", "Laços"]
+    assert reply.without_echo("o que é um laço?").tooltip == ["Variáveis", "Laços"]
+    assert reply.without_echo("Variáveis").tooltip == ["Laços"]
