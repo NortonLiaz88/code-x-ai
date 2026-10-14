@@ -14,6 +14,9 @@ from src.models.bot_reply import BotReply  # noqa: E402
 QUESTIONS = json.loads((run.HERE / "questions.json").read_text(encoding="utf-8"))["questions"]
 
 
+SAMPLE = "\n```python\npilha = []\n```"
+
+
 def reply(answer, tooltip=("Ver exemplo",), topic="Pilhas"):
     return BotReply(answer=answer, tooltip=list(tooltip), topic=topic)
 
@@ -46,7 +49,7 @@ def test_content_is_the_share_of_ideas_found():
 
 
 def test_rules_catch_long_answers_markdown_and_bad_quick_replies():
-    assert rule_breaks(reply("Uma **pilha** guarda itens."), "teoria") == []
+    assert rule_breaks(reply("Uma **pilha** guarda itens." + SAMPLE), "teoria") == []
     assert "too_long" in rule_breaks(reply("palavra " * 81), "teoria")
     assert "markdown" in rule_breaks(reply("## Pilhas\nUma pilha."), "teoria")
     assert "markdown" in rule_breaks(reply("Veja [aqui](https://x.y)."), "teoria")
@@ -67,8 +70,8 @@ def test_a_generic_question_needs_a_choice():
 
 def test_quality_weighs_content_and_rules():
     question = {"kind": "teoria", "must_include": [["pilha"], ["lifo"]]}
-    assert score(reply("Uma pilha é LIFO."), question).quality == 1.0
-    assert score(reply("Uma pilha."), question).quality == pytest.approx(0.7 * 0.5 + 0.3)
+    assert score(reply("Uma pilha é LIFO." + SAMPLE), question).quality == 1.0
+    assert score(reply("Uma pilha." + SAMPLE), question).quality == pytest.approx(0.7 * 0.5 + 0.3)
 
 
 def fake_tutor(answer):
@@ -86,7 +89,7 @@ def test_a_run_measures_each_answer_and_prices_a_conversation():
     }
     questions = [q for q in QUESTIONS if q["id"] == "stack-01"] * 3
 
-    result = run.run_model(entry, questions, tutor=fake_tutor("Uma **pilha** é LIFO: `push` empilha e `pop` remove."))
+    result = run.run_model(entry, questions, tutor=fake_tutor("Uma **pilha** é LIFO: `push` empilha e `pop` remove." + SAMPLE))
     result.input_tokens = [1000] * 3  # the fake model reports no usage
     result.output_tokens = [500] * 3
 
@@ -133,3 +136,11 @@ def test_an_off_topic_question_is_declined_without_a_topic():
     answered = reply("A Selic é o juro básico do Banco Central.", (), topic="Economia")
     assert rule_breaks(declined, "fora do tema") == []
     assert set(rule_breaks(answered, "fora do tema")) == {"topic", "no_choice"}
+
+
+def test_an_explanation_without_code_breaks_the_rule():
+    plain = reply("Uma **pilha** guarda itens.")
+    with_code = reply("Uma **pilha** guarda itens.\n```python\npilha = []\npilha.append(1)\n```")
+    assert "no_code" in rule_breaks(plain, "teoria")
+    assert "no_code" not in rule_breaks(with_code, "teoria")
+    assert "no_code" not in rule_breaks(plain, "genérica")

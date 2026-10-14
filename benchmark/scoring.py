@@ -72,6 +72,9 @@ def rule_breaks(reply: BotReply, kind: str) -> List[str]:
             breaks.append("no_choice")
     elif not reply.topic or len(reply.topic.split()) > MAX_TOPIC_WORDS:
         breaks.append("topic")
+    # Explaining a concept always comes with a code sample.
+    if kind in ("teoria", "prática") and not _CODE_BLOCK.search(reply.answer):
+        breaks.append("no_code")
     # A generic question should be met with a choice, not a lecture.
     if kind == "genérica" and (len(reply.tooltip) < 2 or "?" not in reply.answer):
         breaks.append("no_choice")
