@@ -9,6 +9,7 @@ from langchain_core.prompts import PromptTemplate
 
 from src.infra.llm.prompt import instructions, stream_instructions
 from src.infra.llm.provider import build_chat_model
+from src.infra.llm.scenarios import GENERAL, hint_level, scenario_rules
 from src.infra.llm.stream_split import MetaSplitter
 from src.models.bot_reply import BotReply, parser
 from src.models.session import Message
@@ -60,22 +61,49 @@ class TutorModel:
     def topic_line(topic: str) -> str:
         return topic.strip() or "nenhum ainda"
 
-    def chat_with_model(self, message: Message, session_messages: List[Message], topic: str = "") -> BotReply:
-        return self.ask(message, session_messages, topic).reply
+    @classmethod
+    def prompt_values(
+        cls, message: Message, session_messages: List[Message], topic: str, scenario: str, scenario_history: List[Message]
+    ) -> dict:
+        return {
+            "user_question": message.content,
+            "history": cls.parse_history(session_messages),
+            "topic": cls.topic_line(topic),
+            "scenario": scenario_rules(scenario, hint_level(scenario_history)),
+        }
 
-    def ask(self, message: Message, session_messages: List[Message], topic: str = "") -> TutorAnswer:
-        """The reply plus what the benchmark measures: schema kept or not, and token use."""
+    def chat_with_model(
+        self,
+        message: Message,
+        session_messages: List[Message],
+        topic: str = "",
+        scenario: str = GENERAL,
+        scenario_history: Optional[List[Message]] = None,
+    ) -> BotReply:
+        return self.ask(message, session_messages, topic, scenario, scenario_history).reply
+
+    def ask(
+        self,
+        message: Message,
+        session_messages: List[Message],
+        topic: str = "",
+        scenario: str = GENERAL,
+        scenario_history: Optional[List[Message]] = None,
+    ) -> TutorAnswer:
+        """The reply plus what the benchmark measures: schema kept or not, and token use.
+
+        scenario_history is the part of the conversation since the scenario began;
+        it sets the hint level. It defaults to the whole history."""
         prompt = PromptTemplate(
             template=instructions,
-            input_variables=["user_question", "history", "topic"],
+            input_variables=["user_question", "history", "topic", "scenario"],
             partial_variables={"format_instructions": parser.get_format_instructions()},
         )
         output = (prompt | self.chat).invoke(
-            {
-                "user_question": message.content,
-                "history": self.parse_history(session_messages),
-                "topic": self.topic_line(topic),
-            }
+            self.prompt_values(
+                message, session_messages, topic, scenario,
+                session_messages if scenario_history is None else scenario_history,
+            )
         )
         usage = getattr(output, "usage_metadata", None) or {}
         raw = output.content if isinstance(output.content, str) else str(output.content)
@@ -110,18 +138,24 @@ class TutorModel:
         return BotReply(answer=text or "Não consegui gerar uma resposta agora. Tente de novo.", tooltip=[])
 
     async def stream_with_model(
-        self, message: Message, session_messages: List[Message], topic: str = ""
+        self,
+        message: Message,
+        session_messages: List[Message],
+        topic: str = "",
+        scenario: str = GENERAL,
+        scenario_history: Optional[List[Message]] = None,
     ) -> AsyncIterator[Tuple[str, Union[str, BotReply]]]:
         """Yields ("delta", text) while the model writes, then ("done", BotReply)."""
-        prompt = PromptTemplate(template=stream_instructions, input_variables=["user_question", "history", "topic"])
+        prompt = PromptTemplate(
+            template=stream_instructions, input_variables=["user_question", "history", "topic", "scenario"]
+        )
         chain = prompt | self.stream_chat
         splitter = MetaSplitter()
         async for chunk in chain.astream(
-            {
-                "user_question": message.content,
-                "history": self.parse_history(session_messages),
-                "topic": self.topic_line(topic),
-            }
+            self.prompt_values(
+                message, session_messages, topic, scenario,
+                session_messages if scenario_history is None else scenario_history,
+            )
         ):
             text = splitter.feed(chunk.content if isinstance(chunk.content, str) else "")
             if text:

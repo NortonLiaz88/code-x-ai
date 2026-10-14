@@ -1,8 +1,27 @@
 # CodeX tutor
 
-FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message}` and gets back `{messages: [{answer, tooltip, topic, provider, model}]}`, where `tooltip` holds the quick replies and `provider`/`model` name what answered (the API keeps them for its tutor metrics).
+FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message, scenario?}` and gets back `{messages: [{answer, tooltip, topic, scenario, provider, model}]}`, where `tooltip` holds the quick replies and `provider`/`model` name what answered (the API keeps them for its tutor metrics).
 
-`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries `{answer, tooltip, topic, provider, model}` (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`).
+`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries `{answer, tooltip, topic, scenario, provider, model}` (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`).
+
+## Scenarios
+
+The tutor is built around the situations where beginners struggle most, each with its own rules added to the prompt (`src/infra/llm/scenarios.py`):
+
+| `scenario` | The student wants to | The tutor |
+| --- | --- | --- |
+| `concept` | understand a concept | explains one idea with a short example, then asks a check question |
+| `read_code` | understand a piece of code | walks through it in run order with variable values, without rewriting it |
+| `fix_error` | fix an error | explains the message, then climbs the hint ladder |
+| `plan` | plan the solution of an exercise | splits it into steps, then climbs the hint ladder |
+| `practice` | practise | gives a short exercise on the topic and checks the answer |
+| `general` | ask anything else about programming | answers briefly |
+
+The app sends `scenario` when the student picks one. Without it, the first message is classified by keywords (no model call). A specific scenario then stays for the conversation, while `general` is re-read from each message. Picking a different scenario restarts the ladder.
+
+The hint ladder has 4 levels and goes up one level for each message the student sends in the scenario: a guiding question, then what is wrong and where, then one corrected line (or a skeleton with gaps), and the full code only at level 4.
+
+The reasoning and the papers behind it are in the proposal doc: https://claude.ai/code/artifact/c65442e9-4bfa-4534-98a8-5e116d587996
 
 ## Model provider
 

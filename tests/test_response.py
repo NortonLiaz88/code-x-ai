@@ -24,14 +24,14 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
     monkeypatch.setattr(
         SessionRepository,
         "update_session",
-        classmethod(lambda cls, session_id, updates: stored.setdefault("updates", updates)),
+        classmethod(lambda cls, session_id, updates: stored.setdefault("updates", []).append(updates)),
     )
     monkeypatch.setattr(
         SessionRepository,
         "push_message",
         classmethod(lambda cls, session_id, message: stored.setdefault("pushed", []).append(message)),
     )
-    def fake_model(message, history, topic=""):
+    def fake_model(message, history, **context):
         stored["history"] = history
         return BotReply(answer="Um laço repete código.", tooltip=["for", "while"], topic="Laços")
 
@@ -46,6 +46,7 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
                 "answer": "Um laço repete código.",
                 "tooltip": ["for", "while"],
                 "topic": "Laços",
+                "scenario": "concept",
                 "provider": "ollama",
                 "model": "qwen2.5:7b",
             }
@@ -57,7 +58,7 @@ def test_response_returns_answer_and_quick_replies(monkeypatch):
         ("assistant", "Um laço repete código."),
     ]
     assert stored["history"] == []
-    assert stored["updates"] == {"topic": "Laços"}
+    assert stored["updates"] == [{"scenario": "concept", "scenario_start": 0}, {"topic": "Laços"}]
 
 
 def test_response_rejects_a_request_without_message():
@@ -77,10 +78,10 @@ def test_an_existing_topic_is_kept(monkeypatch):
     monkeypatch.setattr(
         chat.model_wrapper,
         "chat_with_model",
-        lambda message, history, topic="": BotReply(answer="ok", tooltip=[], topic="Recursão"),
+        lambda message, history, **context: BotReply(answer="ok", tooltip=[], topic="Recursão"),
     )
 
     response = TestClient(main.app).post("/response", json={"session_id": "s1", "message": "E recursão?"})
 
     assert response.status_code == 200
-    assert updates == []
+    assert all("topic" not in update for update in updates)

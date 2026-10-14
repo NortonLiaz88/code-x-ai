@@ -1,0 +1,133 @@
+import os
+
+os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
+os.environ.setdefault("API_KEY", "test")
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
+
+import main  # noqa: E402
+from src.infra.llm.scenarios import MAX_HINT_LEVEL, SCENARIOS, classify, hint_level, scenario_rules  # noqa: E402
+from src.infra.llm.tutor_model import TutorModel  # noqa: E402
+from src.infra.repository.session_repository import SessionRepository  # noqa: E402
+from src.models.bot_reply import BotReply  # noqa: E402
+from src.models.session import Message, Session  # noqa: E402
+from src.services.chat.chat_service import ChatService  # noqa: E402
+from src.ui.routes import chat  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "text, scenario",
+    [
+        ("O que é um laço for?", "concept"),
+        ("Como funciona a recursão?", "concept"),
+        ("Qual a diferença entre lista e tupla?", "concept"),
+        ("deu NameError: name 'x' is not defined", "fix_error"),
+        ("meu código não funciona\nfor i in range(3)\n    print(i)", "fix_error"),
+        ("Traceback (most recent call last):", "fix_error"),
+        ("o que esse código faz?\n```python\nx = [1, 2]\nprint(x[0])\n```", "read_code"),
+        ("o que faz isso: for i in range(3): print(i * 2)", "read_code"),
+        ("Me dê um exercício de listas", "practice"),
+        ("Quero praticar funções", "practice"),
+        ("Como faço um programa que soma dois números?", "plan"),
+        ("Escreva um programa que conta vogais", "plan"),
+        ("Oi", "general"),
+        ("for", "general"),
+    ],
+)
+def test_a_free_text_message_gets_its_scenario(text, scenario):
+    assert classify(text) == scenario
+
+
+def test_the_hint_level_climbs_one_step_per_try_and_stops_at_the_top():
+    tries = [Message(role="user", content="?"), Message(role="assistant", content="!")]
+    assert hint_level([]) == 1
+    assert hint_level(tries) == 2
+    assert hint_level(tries * 10) == MAX_HINT_LEVEL
+
+
+def test_each_scenario_has_rules_and_the_ladder_marks_the_current_level():
+    for scenario in SCENARIOS:
+        assert scenario_rules(scenario).startswith("Modo:")
+    rules = scenario_rules("fix_error", 2)
+    assert "Nível de ajuda atual: 2 de 4" in rules
+    assert "sem mostrar o código corrigido.  <- nível atual" in rules
+    assert "{ladder}" not in scenario_rules("plan", 1)
+    assert "Nível de ajuda" not in scenario_rules("concept", 3)
+
+
+def recorder():
+    seen = {}
+
+    class Recorder(FakeListChatModel):
+        def _call(self, messages, stop=None, run_manager=None, **kwargs):
+            seen["prompt"] = messages[0].content
+            return super()._call(messages, stop, run_manager, **kwargs)
+
+    return TutorModel(chat=Recorder(responses=['{"answer": "ok", "tooltip": []}'] * 5)), seen
+
+
+def test_the_scenario_rules_reach_the_prompt():
+    model, seen = recorder()
+    history = [Message(role="user", content="erro"), Message(role="assistant", content="Qual linha?")]
+
+    model.chat_with_model(Message(role="user", content="linha 3"), history, scenario="fix_error")
+    assert "Modo: resolver um erro." in seen["prompt"]
+    assert "Nível de ajuda atual: 2 de 4" in seen["prompt"]
+
+    model.chat_with_model(Message(role="user", content="linha 3"), history, scenario="fix_error", scenario_history=[])
+    assert "Nível de ajuda atual: 1 de 4" in seen["prompt"]
+
+    model.chat_with_model(Message(role="user", content="?"), [])
+    assert "Modo: pergunta livre." in seen["prompt"]
+
+
+def session(scenario=None, start=0, messages=2):
+    return Session(
+        id="s1",
+        messages=[Message(role="user" if i % 2 == 0 else "assistant", content=str(i)) for i in range(messages)],
+        scenario=scenario,
+        scenario_start=start,
+    )
+
+
+def test_the_students_pick_wins_and_starts_the_ladder_again():
+    assert ChatService.pick_scenario(session("concept"), Message(role="user", content="erro"), "plan") == ("plan", 2)
+    assert ChatService.pick_scenario(session("plan", 0), Message(role="user", content="?"), "plan") == ("plan", 0)
+
+
+def test_a_specific_scenario_sticks_and_a_free_one_is_read_again():
+    error = Message(role="user", content="deu TypeError")
+    assert ChatService.pick_scenario(None, error, None) == ("fix_error", 0)
+    assert ChatService.pick_scenario(session("concept"), error, None) == ("concept", 0)
+    assert ChatService.pick_scenario(session("general"), error, None) == ("fix_error", 2)
+    assert ChatService.pick_scenario(session("general"), Message(role="user", content="ok"), None) == ("general", 0)
+
+
+def test_the_route_takes_a_picked_scenario_and_returns_it(monkeypatch):
+    seen, updates = {}, []
+    monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: session("concept")))
+    monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, s, m: None))
+    monkeypatch.setattr(SessionRepository, "update_session", classmethod(lambda cls, s, u: updates.append(u)))
+
+    def fake_model(message, history, **context):
+        seen.update(context)
+        return BotReply(answer="Qual é a entrada?", tooltip=[], topic="")
+
+    monkeypatch.setattr(chat.model_wrapper, "chat_with_model", fake_model)
+
+    response = TestClient(main.app).post(
+        "/response", json={"session_id": "s1", "message": "soma", "scenario": "plan"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["messages"][0]["scenario"] == "plan"
+    assert seen["scenario"] == "plan" and seen["scenario_history"] == []
+    assert updates == [{"scenario": "plan", "scenario_start": 2}]
+
+
+def test_an_unknown_scenario_is_rejected():
+    response = TestClient(main.app).post("/response", json={"session_id": "s1", "message": "?", "scenario": "x"})
+
+    assert response.status_code == 422

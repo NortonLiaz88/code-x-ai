@@ -95,6 +95,7 @@ def test_the_stream_route_sends_deltas_and_saves_the_turn(monkeypatch):
             "answer": "Uma **pilha** guarda itens.\nO último entra e sai primeiro.",
             "tooltip": ["push", "pop"],
             "topic": "Pilhas",
+            "scenario": "concept",
             "provider": "ollama",
             "model": "qwen2.5:7b",
         },
@@ -103,7 +104,7 @@ def test_the_stream_route_sends_deltas_and_saves_the_turn(monkeypatch):
         ("user", "O que é?"),
         ("assistant", "Uma **pilha** guarda itens.\nO último entra e sai primeiro."),
     ]
-    assert updates == [{"topic": "Pilhas"}]
+    assert updates == [{"scenario": "concept", "scenario_start": 0}, {"topic": "Pilhas"}]
 
 
 def test_a_failing_model_ends_the_stream_with_an_error(monkeypatch):
@@ -111,7 +112,7 @@ def test_a_failing_model_ends_the_stream_with_an_error(monkeypatch):
     monkeypatch.setattr(SessionRepository, "create_session", classmethod(lambda cls, session: None))
     monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, s, m: None))
 
-    async def broken(message, history, topic=""):
+    async def broken(message, history, **context):
         raise RuntimeError("model down")
         yield  # pragma: no cover
 
