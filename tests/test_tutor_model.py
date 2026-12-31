@@ -26,6 +26,7 @@ def test_ollama_is_the_default_provider():
     assert chat.model == "qwen2.5:7b"
     assert chat.base_url == "http://localhost:11434"
     assert chat.format == "json"
+    assert chat.num_predict == provider.MAX_OUTPUT_TOKENS
 
 
 def test_ollama_model_and_url_come_from_env(monkeypatch):
