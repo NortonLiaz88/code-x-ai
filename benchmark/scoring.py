@@ -5,7 +5,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import List, Sequence
 
-from src.models.bot_reply import BotReply
+from src.models.bot_reply import NO_ANSWER, BotReply
 
 # The limits the prompt gives the model (src/infra/llm/prompt.py).
 MAX_WORDS = 80
@@ -104,6 +104,9 @@ class Score:
 
 
 def score(reply: BotReply, question: dict) -> Score:
+    # Cut or unreadable: the student got nothing, whatever the question asks for.
+    if reply.answer == NO_ANSWER:
+        return Score(content=0.0, breaks=["no_answer"])
     return Score(
         content=content_score(reply.answer, question.get("must_include", [])),
         breaks=rule_breaks(reply, question.get("kind", ""), question.get("scenario", "")),

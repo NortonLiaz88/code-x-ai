@@ -3,6 +3,7 @@ import os
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel  # noqa: E402
 from langchain_core.messages import AIMessage  # noqa: E402
@@ -12,6 +13,7 @@ from src.infra.llm.stream_split import MetaSplitter, parse_meta  # noqa: E402
 from src.infra.llm.tutor_model import TutorModel  # noqa: E402
 from src.infra.repository.session_repository import SessionRepository  # noqa: E402
 from src.models.session import Message  # noqa: E402
+from src.models.text import whole_characters  # noqa: E402
 from src.ui.routes import chat  # noqa: E402
 
 RAW = 'Uma **pilha** guarda itens.\nO último entra e sai primeiro.\n###META###\n{"tooltip": ["push", "pop"], "topic": "Pilhas"}'
@@ -44,6 +46,54 @@ def test_a_reply_without_marker_is_all_answer():
 def test_unreadable_metadata_gives_no_quick_replies():
     assert parse_meta("not json") == ([], "")
     assert parse_meta('```json\n{"tooltip": ["a"], "topic": "T"}\n```') == (["a"], "T")
+
+
+def test_metadata_nested_too_deep_gives_no_quick_replies():
+    deep = "[" * 100_000 + "]" * 100_000
+    assert parse_meta('{"tooltip": ' + deep + "}") == ([], "")
+
+
+@pytest.mark.parametrize(
+    "text, whole",
+    [
+        ("a \ud83d\ude00 b", "a 😀 b"),
+        ("a \ud83d b", "a  b"),
+        ("\ude00fim", "fim"),
+        ("fim\ud83d", "fim"),
+        ("Você já viu 😀?", "Você já viu 😀?"),
+    ],
+)
+def test_half_an_emoji_is_joined_or_dropped(text, whole):
+    assert whole_characters(text) == whole
+
+
+def test_half_an_emoji_loses_neither_the_answer_nor_the_question(monkeypatch):
+    pushed = []
+    monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: None))
+    monkeypatch.setattr(SessionRepository, "create_session", classmethod(lambda cls, session: None))
+    monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, s, m: pushed.append(m)))
+    monkeypatch.setattr(SessionRepository, "update_session", classmethod(lambda cls, s, u: None))
+    raw = 'Muito bem \ud83d!\n###META###\n{"tooltip": ["push \\ud83d", "\\ud83d"], "topic": "Pilhas \\ude00"}'
+
+    async def model(message, history, **context):
+        splitter = MetaSplitter()
+        yield "delta", splitter.feed(raw)
+        yield "done", splitter.reply()
+
+    monkeypatch.setattr(chat.model_wrapper, "stream_with_model", model)
+
+    response = TestClient(main.app).post(
+        "/response/stream",
+        content='{"session_id": "s1", "message": "O que \\ud83d \u00e9?"}'.encode(),
+        headers={"Content-Type": "application/json"},
+    )
+
+    kind, reply = parse_sse(response.text)[-1]
+    assert kind == "done"
+    assert (reply["answer"], reply["tooltip"], reply["topic"]) == ("Muito bem !", ["push"], "Pilhas")
+    assert [m.content for m in pushed] == ["O que  é?", "Muito bem !"]
+    for message in pushed:
+        message.content.encode("utf-8")
 
 
 def test_the_model_stream_becomes_deltas_then_a_reply():

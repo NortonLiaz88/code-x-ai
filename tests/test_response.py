@@ -1,9 +1,12 @@
+import asyncio
 import os
+import threading
 
 # The app reads these at import time; the Mongo client connects lazily.
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 os.environ.setdefault("API_KEY", "test")
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 import main  # noqa: E402
@@ -67,6 +70,56 @@ def test_response_rejects_a_request_without_message():
     response = TestClient(main.app).post("/response", json={"session_id": "s1"})
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/response", "/response/stream"])
+def test_a_message_fits_up_to_its_limit(monkeypatch, path):
+    asked = []
+
+    async def fake_service(self, session_id, message, scenario=None, subject=None):
+        asked.append(len(message.content))
+        return {}
+
+    async def fake_stream(self, session_id, message, scenario=None, subject=None):
+        asked.append(len(message.content))
+        yield "done", {}
+
+    monkeypatch.setattr(chat.ChatService, "handle_message", fake_service)
+    monkeypatch.setattr(chat.ChatService, "handle_message_stream", fake_stream)
+    client = TestClient(main.app)
+
+    fits = client.post(path, json={"session_id": "s1", "message": "x" * 4000})
+    too_long = client.post(path, json={"session_id": "s1", "message": "x" * 4001})
+
+    assert fits.status_code == 200
+    assert too_long.status_code == 422
+    assert too_long.json()["detail"][0]["loc"] == ["body", "message"]
+    assert asked == [4000]
+
+
+def test_other_requests_are_served_while_the_model_writes(monkeypatch):
+    monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: Session(id="s1")))
+    monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, session_id, message: None))
+    monkeypatch.setattr(SessionRepository, "update_session", classmethod(lambda cls, session_id, data: None))
+    other_request_ran = threading.Event()
+
+    class SlowModel:
+        def chat_with_model(self, message, history, **context):
+            # Writes until the other request runs, which a blocked server never lets happen.
+            in_time = other_request_ran.wait(timeout=2)
+            return BotReply(answer="served" if in_time else "blocked", topic="Laços")
+
+    async def both():
+        async def other_request():
+            other_request_ran.set()
+
+        service = chat.ChatService(model_wrapper=SlowModel())
+        answer, _ = await asyncio.gather(
+            service.handle_message("s1", Message(role="user", content="?")), other_request()
+        )
+        return answer
+
+    assert asyncio.run(both())["answer"] == "served"
 
 
 def test_an_existing_topic_is_kept(monkeypatch):

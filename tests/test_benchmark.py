@@ -8,6 +8,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel  #
 
 from benchmark import run  # noqa: E402
 from benchmark.scoring import content_score, has_term, normalize, rule_breaks, score  # noqa: E402
+from src.infra.llm.provider import API_KEYS, DEFAULT_MODELS  # noqa: E402
 from src.infra.llm.scenarios import SCENARIOS  # noqa: E402
 from src.infra.llm.tutor_model import TutorModel  # noqa: E402
 from src.models.bot_reply import BotReply  # noqa: E402
@@ -115,6 +116,19 @@ def test_a_local_model_has_no_cost_and_a_broken_reply_counts_as_a_parse_failure(
     assert "| n/a |" in run.table([(entry, result, 5)])
 
 
+@pytest.mark.parametrize("kind", ["teoria", "genérica", "fora do tema"])
+def test_a_cut_reply_is_a_failure_of_format_worth_nothing(kind):
+    question = next(q for q in QUESTIONS if q["kind"] == kind)
+    cut = json.dumps({"answer": " ".join(terms[0] for terms in question.get("must_include", [])) + " qual?"})[:-3]
+
+    result = run.run_model(
+        {"provider": "ollama", "model": "fake"}, [question], tutor=TutorModel(chat=FakeListChatModel(responses=[cut]))
+    )
+
+    assert result.parse_failures == 1 and result.rules_kept == 0
+    assert result.qualities == [0.0] and result.contents == [0.0]
+
+
 def test_a_model_that_cannot_be_built_or_reached_is_skipped(monkeypatch):
     monkeypatch.delenv("API_KEY", raising=False)
     no_key = run.run_model({"provider": "groq", "model": "llama"}, QUESTIONS[:1])
@@ -127,6 +141,34 @@ def test_a_model_that_cannot_be_built_or_reached_is_skipped(monkeypatch):
     down = run.run_model({"provider": "ollama", "model": "x"}, QUESTIONS[:3], tutor=Down())
     assert down.skipped == "no answer: connection refused"
     assert "skipped: no answer" in run.table([({"model": "x"}, down, 5)])
+
+
+def test_the_example_lists_the_shortlist_and_where_each_price_comes_from():
+    models = json.loads((run.HERE / "models.example.json").read_text(encoding="utf-8"))["models"]
+    hosted = {entry["provider"]: entry for entry in models if entry["provider"] != "ollama"}
+
+    assert set(hosted) == set(API_KEYS)
+    for name, entry in hosted.items():
+        assert entry["model"] == DEFAULT_MODELS[name]
+        prices = (entry["usd_per_million_input"], entry["usd_per_million_output"])
+        # Both or none: half a price would make no sense in the table.
+        assert (prices[0] is None) == (prices[1] is None)
+        start = "Not confirmed on 20" if prices[0] is None else "Read on 20"
+        assert entry["price_note"].startswith(start) and "https://" in entry["price_note"]
+
+
+def test_a_run_with_no_key_and_no_local_model_skips_them_all(monkeypatch, capsys):
+    for variable, _ in API_KEYS.values():
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+
+    assert run.main(["--models", str(run.HERE / "models.example.json")]) == 0
+
+    rows = capsys.readouterr().out.splitlines()[2:7]
+    assert all("| skipped: " in row for row in rows)
+    for row, (variable, _) in zip(rows[2:], API_KEYS.values()):
+        assert f" needs {variable} (" in row
 
 
 def test_main_needs_a_models_file(tmp_path):

@@ -1,4 +1,6 @@
+import asyncio
 import os
+import re
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 os.environ.setdefault("API_KEY", "test")
@@ -8,10 +10,11 @@ from fastapi.testclient import TestClient  # noqa: E402
 from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
 
 import main  # noqa: E402
+from src.infra.llm import tutor_model  # noqa: E402
 from src.infra.llm.scenarios import MAX_HINT_LEVEL, SCENARIOS, classify, hint_level, scenario_rules  # noqa: E402
 from src.infra.llm.tutor_model import TutorModel  # noqa: E402
 from src.infra.repository.session_repository import SessionRepository  # noqa: E402
-from src.models.bot_reply import BotReply  # noqa: E402
+from src.models.bot_reply import REPEAT_ANSWER, BotReply  # noqa: E402
 from src.models.session import Message, Session  # noqa: E402
 from src.services.chat.chat_service import ChatService  # noqa: E402
 from src.ui.routes import chat  # noqa: E402
@@ -81,6 +84,82 @@ def test_the_scenario_rules_reach_the_prompt():
 
     model.chat_with_model(Message(role="user", content="?"), [])
     assert "Modo: pergunta livre." in seen["prompt"]
+
+
+def test_the_model_reads_the_last_20_messages_and_the_conversation_stays_whole():
+    model, seen = recorder()
+    history = numbered(50)
+
+    model.chat_with_model(Message(role="user", content="pergunta nova"), history)
+
+    assert [i for i in range(50) if f"<{i}>" in seen["prompt"]] == list(range(30, 50))
+    assert "Você é um tutor de programação" in seen["prompt"] and "pergunta nova" in seen["prompt"]
+    assert len(history) == 50
+
+
+def numbered(count):
+    return [Message(role="user" if i % 2 == 0 else "assistant", content=f"<{i}>") for i in range(count)]
+
+
+@pytest.mark.parametrize("scenario", [name for name in SCENARIOS if name != "general"])
+@pytest.mark.parametrize(
+    "start, read",
+    [
+        (10, [10, *range(30, 50)]),  # the scenario began before the last 20 messages
+        (28, [28, *range(30, 50)]),
+        (30, list(range(30, 50))),  # its first message is among them, and goes once
+        (44, list(range(30, 50))),
+        (50, list(range(30, 50))),  # it begins with this question
+    ],
+)
+def test_the_message_that_began_the_scenario_is_always_read(scenario, start, read):
+    model, seen = recorder()
+    history = numbered(50)
+
+    model.chat_with_model(
+        Message(role="user", content="?"), history, scenario=scenario, scenario_history=history[start:]
+    )
+
+    assert [int(number) for number in re.findall(r"<(\d+)>", seen["prompt"])] == read
+
+
+@pytest.mark.parametrize(
+    "start, limit, level",
+    [
+        (48, 20, 2),  # one try in this scenario, however long the conversation before it
+        (44, 2, 4),  # three tries, more than the model reads
+    ],
+)
+def test_the_hint_level_counts_every_try_of_the_scenario(monkeypatch, start, limit, level):
+    monkeypatch.setattr(tutor_model, "MAX_HISTORY_MESSAGES", limit)
+    model, seen = recorder()
+    history = numbered(50)
+
+    model.chat_with_model(
+        Message(role="user", content="?"), history, scenario="fix_error", scenario_history=history[start:]
+    )
+
+    assert f"Nível de ajuda atual: {level} de 4" in seen["prompt"]
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_an_answer_from_long_ago_is_still_a_repeat(monkeypatch, streaming):
+    long_ago = Session(id="s1", messages=numbered(50), scenario="concept")
+    monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: long_ago))
+    monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, s, m: None))
+    monkeypatch.setattr(SessionRepository, "update_session", classmethod(lambda cls, s, u: None))
+    model = TutorModel(
+        chat=FakeListChatModel(responses=['{"answer": "<1>", "topic": "Laços"}']),
+        stream_chat=FakeListChatModel(responses=["<1>"]),
+    )
+    service, question = ChatService(model_wrapper=model), Message(role="user", content="?")
+
+    async def ask():
+        if not streaming:
+            return await service.handle_message("s1", question)
+        return [data async for _, data in service.handle_message_stream("s1", question)][-1]
+
+    assert asyncio.run(ask())["answer"] == REPEAT_ANSWER
 
 
 def session(scenario=None, start=0, messages=2):

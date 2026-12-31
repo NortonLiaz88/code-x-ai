@@ -1,20 +1,26 @@
 import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 
 import pytest  # noqa: E402
-from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
+from langchain_core.language_models.fake_chat_models import FakeListChatModel, GenericFakeChatModel  # noqa: E402
+from langchain_core.messages import AIMessage  # noqa: E402
 from langchain_groq import ChatGroq  # noqa: E402
 from langchain_ollama import ChatOllama  # noqa: E402
 
-from src.infra.llm import provider  # noqa: E402
+from src.infra.llm import provider, tutor_model  # noqa: E402
 from src.infra.llm.tutor_model import TutorModel  # noqa: E402
+from src.models.bot_reply import NO_ANSWER  # noqa: E402
 from src.models.session import Message  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in ("LLM_PROVIDER", "LLM_MODEL", "GROQ_MODEL", "OLLAMA_URL", "API_KEY"):
+    keys = [variable for variable, _ in provider.API_KEYS.values()]
+    for name in ("LLM_PROVIDER", "LLM_MODEL", "GROQ_MODEL", "OLLAMA_URL", *keys):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -25,6 +31,7 @@ def test_ollama_is_the_default_provider():
     assert chat.model == "qwen2.5:7b"
     assert chat.base_url == "http://localhost:11434"
     assert chat.format == "json"
+    assert chat.num_predict == provider.MAX_OUTPUT_TOKENS
 
 
 def test_ollama_model_and_url_come_from_env(monkeypatch):
@@ -55,10 +62,16 @@ def test_groq_still_reads_the_old_model_variable(monkeypatch):
     assert provider.build_chat_model().model_name == "llama-3.1-8b-instant"
 
 
-def test_groq_without_a_key_fails_clearly(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "groq")
+@pytest.mark.parametrize(
+    "name, variable", [("groq", "API_KEY"), ("anthropic", "ANTHROPIC_API_KEY"), ("gemini", "GEMINI_API_KEY")]
+)
+def test_a_hosted_provider_without_its_key_fails_clearly(monkeypatch, name, variable):
+    monkeypatch.setenv("LLM_PROVIDER", name)
+    # Another provider's key is not a reason to start.
+    for other, _ in provider.API_KEYS.values():
+        monkeypatch.setenv(other, "" if other == variable else "test-key")
 
-    with pytest.raises(ValueError, match="API_KEY"):
+    with pytest.raises(ValueError, match=f"LLM_PROVIDER={name} needs {variable} "):
         provider.build_chat_model()
 
 
@@ -67,6 +80,30 @@ def test_unknown_provider_fails_clearly(monkeypatch):
 
     with pytest.raises(ValueError, match="Unknown LLM_PROVIDER"):
         provider.build_chat_model()
+
+
+@pytest.mark.parametrize("name", ["chat", "stream_chat"])
+def test_the_first_questions_at_once_share_one_model(monkeypatch, name):
+    built = []
+
+    def slow_build(json_mode=True):
+        time.sleep(0.05)
+        built.append(json_mode)
+        return object()
+
+    monkeypatch.setattr(tutor_model, "build_chat_model", slow_build)
+    model = TutorModel()
+    together = threading.Barrier(8)
+
+    def first_question(_):
+        together.wait()
+        return getattr(model, name)
+
+    with ThreadPoolExecutor(8) as students:
+        models = list(students.map(first_question, range(8)))
+
+    assert built == [name == "chat"]
+    assert len({id(each) for each in models}) == 1
 
 
 def test_reply_is_parsed_from_the_model_json():
@@ -85,6 +122,66 @@ def test_a_reply_outside_the_schema_falls_back_to_plain_text():
 
     assert reply.answer == "Um laço repete código."
     assert reply.tooltip == []
+
+
+def ask(response):
+    return TutorModel(chat=FakeListChatModel(responses=[response])).ask(Message(role="user", content="?"), [])
+
+
+HALF = '{"answer": "O for repete 3 vezes. Veja'
+
+
+@pytest.mark.parametrize(
+    "cut",
+    ["{", '{"ans', HALF, HALF + '", "tooltip": ["while"', "```json\n" + HALF, "Aqui está:\n```json\n" + HALF],
+)
+def test_half_a_json_is_never_shown_nor_counted_as_a_reply(cut):
+    # No stop reason here, as this model gives none.
+    answer = ask(cut)
+
+    assert not answer.parsed
+    assert answer.reply.answer == NO_ANSWER
+
+
+@pytest.mark.parametrize(
+    "metadata, cut",
+    [
+        ({"done_reason": "length"}, True),
+        ({"finish_reason": "MAX_TOKENS"}, True),
+        ({"stop_reason": "max_tokens"}, True),
+        ({"stop_reason": "model_context_window_exceeded"}, True),
+        ({"stop_reason": "refusal"}, True),
+        ({"finish_reason": "stop"}, False),
+        ({"finish_reason": "STOP"}, False),
+        ({"stop_reason": "end_turn"}, False),
+        # The pieces of a stream before the last one.
+        ({"done_reason": None}, False),
+        ({}, False),
+    ],
+)
+def test_the_reasons_that_mean_an_answer_is_not_whole(metadata, cut):
+    assert tutor_model.was_cut(AIMessage(content="", response_metadata=metadata)) is cut
+
+
+@pytest.mark.parametrize("wrap", ["{}", "```json\n{}\n```", "Aqui está:\n```json\n{}\n```", "```\n{}\n```\nBons estudos!"])
+def test_a_whole_json_is_read_with_or_without_a_fence(wrap):
+    # The code inside has a fence of its own, braces and a real line break.
+    whole = '{"answer": "Um dicionário:\\n```python\nd = {\'a\': 1}\\n```", "tooltip": ["for"], "topic": "Dicionários"}'
+
+    answer = ask(wrap.replace("{}", whole))
+
+    assert answer.parsed
+    assert answer.reply.answer == "Um dicionário:\n```python\nd = {'a': 1}\n```"
+    assert answer.reply.tooltip == ["for"] and answer.reply.topic == "Dicionários"
+
+
+def test_plain_text_with_json_in_an_example_is_kept():
+    text = 'Um **JSON** guarda pares:\n```json\n{"nome": "Ana"}\n```'
+
+    answer = ask(text)
+
+    assert not answer.parsed
+    assert answer.reply.answer == text
 
 
 def test_the_question_text_reaches_the_prompt():
@@ -189,6 +286,9 @@ def test_an_answer_already_given_becomes_a_question():
     repeated = BotReply(answer="O IPC mede a inflação mensal. ", tooltip=["Variáveis"])
     assert repeated.without_repeat(history).answer == REPEAT_ANSWER
     assert repeated.without_repeat(history).tooltip == ["Variáveis"]
+    # A second failure still asks to try again: nothing was explained the first time.
+    failed = BotReply(answer=NO_ANSWER)
+    assert failed.without_repeat([Message(role="assistant", content=NO_ANSWER)]).answer == NO_ANSWER
     fresh = BotReply(answer="Um laço repete código.")
     assert fresh.without_repeat(history).answer == "Um laço repete código."
 
@@ -206,3 +306,14 @@ def test_the_conversation_topic_reaches_the_prompt():
     assert "Assunto atual da conversa: Laços de repetição" in seen["prompt"]
     model.chat_with_model(Message(role="user", content="Oi"), [])
     assert "Assunto atual da conversa: nenhum ainda" in seen["prompt"]
+
+
+@pytest.mark.parametrize(("metadata", "kept"), [({"done_reason": "stop"}, True), ({"done_reason": "length"}, False), ({}, False)])
+def test_a_missing_last_brace_is_forgiven_only_when_the_model_ended_by_itself(metadata, kept):
+    said = AIMessage(content='{"answer": "O for repete.", "tooltip": ["while"]', response_metadata=metadata)
+    model = TutorModel(chat=GenericFakeChatModel(messages=iter([said])))
+
+    answer = model.ask(Message(role="user", content="?"), [])
+
+    assert answer.parsed is kept
+    assert (answer.reply.answer == "O for repete.") is kept

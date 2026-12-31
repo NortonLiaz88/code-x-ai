@@ -1,9 +1,23 @@
 {
-  "_about": "Copy to benchmark/models.json and list the models to compare. Prices are US dollars per million tokens from the provider's pricing page; leave them null for local models. A Groq model needs API_KEY in the environment; an Ollama model must already be pulled (ollama pull <model>).",
+  "_about": "Copy to benchmark/models.json and list the models to compare. Prices are US dollars per million tokens from the provider's own pricing page; a price that is null shows as n/a in the table, so fill it in before comparing costs. price_note says where a price comes from and when it was read. A hosted model needs its key in the environment (API_KEY for Groq, ANTHROPIC_API_KEY, GEMINI_API_KEY); an Ollama model must already be pulled (ollama pull <model>). A model without its key is listed as skipped.",
   "questions_per_conversation": 5,
   "models": [
     {"name": "qwen2.5 7B (local)", "provider": "ollama", "model": "qwen2.5:7b"},
     {"name": "llama3.1 8B (local)", "provider": "ollama", "model": "llama3.1:8b"},
-    {"name": "Llama 3.3 70B (Groq)", "provider": "groq", "model": "llama-3.3-70b-versatile", "usd_per_million_input": null, "usd_per_million_output": null}
+    {
+      "name": "Llama 3.3 70B (Groq)", "provider": "groq", "model": "llama-3.3-70b-versatile",
+      "usd_per_million_input": null, "usd_per_million_output": null,
+      "price_note": "Not confirmed on 2026-12-31: copy both from https://console.groq.com/docs/model/llama-3.3-70b-versatile. Check https://console.groq.com/docs/deprecations too: langchain-groq 1.2.1 lists this model as deprecated."
+    },
+    {
+      "name": "Claude Haiku 5.5", "provider": "anthropic", "model": "claude-haiku-5-5",
+      "usd_per_million_input": 0.10, "usd_per_million_output": 0.50,
+      "price_note": "Read on 2026-12-31 at https://platform.claude.com/docs/en/about-claude/pricing, for prompts of up to 100,000 tokens. Longer ones cost 0.50 and 2.50; the tutor's are far shorter."
+    },
+    {
+      "name": "Gemini 3.8 Flash", "provider": "gemini", "model": "gemini-3.8-flash",
+      "usd_per_million_input": null, "usd_per_million_output": null,
+      "price_note": "Not confirmed on 2026-12-31: copy both from https://ai.google.dev/gemini-api/docs/pricing, paid tier, and look for a price that changes on 2027-01-01. The output price includes the thinking."
+    }
   ]
 }
