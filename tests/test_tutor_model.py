@@ -7,6 +7,7 @@ os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 
 import pytest  # noqa: E402
 from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
+from langchain_core.messages import AIMessage  # noqa: E402
 from langchain_groq import ChatGroq  # noqa: E402
 from langchain_ollama import ChatOllama  # noqa: E402
 
@@ -140,6 +141,26 @@ def test_half_a_json_is_never_shown_nor_counted_as_a_reply(cut):
 
     assert not answer.parsed
     assert answer.reply.answer == NO_ANSWER
+
+
+@pytest.mark.parametrize(
+    "metadata, cut",
+    [
+        ({"done_reason": "length"}, True),
+        ({"finish_reason": "MAX_TOKENS"}, True),
+        ({"stop_reason": "max_tokens"}, True),
+        ({"stop_reason": "model_context_window_exceeded"}, True),
+        ({"stop_reason": "refusal"}, True),
+        ({"finish_reason": "stop"}, False),
+        ({"finish_reason": "STOP"}, False),
+        ({"stop_reason": "end_turn"}, False),
+        # The pieces of a stream before the last one.
+        ({"done_reason": None}, False),
+        ({}, False),
+    ],
+)
+def test_the_reasons_that_mean_an_answer_is_not_whole(metadata, cut):
+    assert tutor_model.was_cut(AIMessage(content="", response_metadata=metadata)) is cut
 
 
 @pytest.mark.parametrize("wrap", ["{}", "```json\n{}\n```", "Aqui está:\n```json\n{}\n```", "```\n{}\n```\nBons estudos!"])
