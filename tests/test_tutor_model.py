@@ -14,7 +14,8 @@ from src.models.session import Message  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in ("LLM_PROVIDER", "LLM_MODEL", "GROQ_MODEL", "OLLAMA_URL", "API_KEY"):
+    keys = [variable for variable, _ in provider.API_KEYS.values()]
+    for name in ("LLM_PROVIDER", "LLM_MODEL", "GROQ_MODEL", "OLLAMA_URL", *keys):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -55,10 +56,16 @@ def test_groq_still_reads_the_old_model_variable(monkeypatch):
     assert provider.build_chat_model().model_name == "llama-3.1-8b-instant"
 
 
-def test_groq_without_a_key_fails_clearly(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "groq")
+@pytest.mark.parametrize(
+    "name, variable", [("groq", "API_KEY"), ("anthropic", "ANTHROPIC_API_KEY"), ("gemini", "GEMINI_API_KEY")]
+)
+def test_a_hosted_provider_without_its_key_fails_clearly(monkeypatch, name, variable):
+    monkeypatch.setenv("LLM_PROVIDER", name)
+    # Another provider's key is not a reason to start.
+    for other, _ in provider.API_KEYS.values():
+        monkeypatch.setenv(other, "" if other == variable else "test-key")
 
-    with pytest.raises(ValueError, match="API_KEY"):
+    with pytest.raises(ValueError, match=f"LLM_PROVIDER={name} needs {variable} "):
         provider.build_chat_model()
 
 
