@@ -1,4 +1,7 @@
 import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 
@@ -7,7 +10,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel  #
 from langchain_groq import ChatGroq  # noqa: E402
 from langchain_ollama import ChatOllama  # noqa: E402
 
-from src.infra.llm import provider  # noqa: E402
+from src.infra.llm import provider, tutor_model  # noqa: E402
 from src.infra.llm.tutor_model import TutorModel  # noqa: E402
 from src.models.bot_reply import NO_ANSWER  # noqa: E402
 from src.models.session import Message  # noqa: E402
@@ -76,6 +79,30 @@ def test_unknown_provider_fails_clearly(monkeypatch):
 
     with pytest.raises(ValueError, match="Unknown LLM_PROVIDER"):
         provider.build_chat_model()
+
+
+@pytest.mark.parametrize("name", ["chat", "stream_chat"])
+def test_the_first_questions_at_once_share_one_model(monkeypatch, name):
+    built = []
+
+    def slow_build(json_mode=True):
+        time.sleep(0.05)
+        built.append(json_mode)
+        return object()
+
+    monkeypatch.setattr(tutor_model, "build_chat_model", slow_build)
+    model = TutorModel()
+    together = threading.Barrier(8)
+
+    def first_question(_):
+        together.wait()
+        return getattr(model, name)
+
+    with ThreadPoolExecutor(8) as students:
+        models = list(students.map(first_question, range(8)))
+
+    assert built == [name == "chat"]
+    assert len({id(each) for each in models}) == 1
 
 
 def test_reply_is_parsed_from_the_model_json():

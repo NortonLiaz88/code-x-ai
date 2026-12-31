@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import threading
 from dataclasses import dataclass
 from typing import AsyncIterator, List, Optional, Tuple, Union
 
@@ -69,19 +70,23 @@ class TutorModel:
         # Built on first use so importing the app never needs a running model.
         self._chat = chat
         self._stream_chat = stream_chat
+        # Questions run in threads: the first ones share the model one of them builds.
+        self._building = threading.Lock()
 
     @property
     def chat(self) -> BaseChatModel:
-        if self._chat is None:
-            self._chat = build_chat_model()
-        return self._chat
+        with self._building:
+            if self._chat is None:
+                self._chat = build_chat_model()
+            return self._chat
 
     @property
     def stream_chat(self) -> BaseChatModel:
         # Streaming writes plain Markdown first, so it cannot run in JSON mode.
-        if self._stream_chat is None:
-            self._stream_chat = build_chat_model(json_mode=False)
-        return self._stream_chat
+        with self._building:
+            if self._stream_chat is None:
+                self._stream_chat = build_chat_model(json_mode=False)
+            return self._stream_chat
 
     @staticmethod
     def parse_history(messages: List[Message]) -> str:
