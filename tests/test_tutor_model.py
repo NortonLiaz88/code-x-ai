@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 
 import pytest  # noqa: E402
-from langchain_core.language_models.fake_chat_models import FakeListChatModel  # noqa: E402
+from langchain_core.language_models.fake_chat_models import FakeListChatModel, GenericFakeChatModel  # noqa: E402
 from langchain_core.messages import AIMessage  # noqa: E402
 from langchain_groq import ChatGroq  # noqa: E402
 from langchain_ollama import ChatOllama  # noqa: E402
@@ -306,3 +306,14 @@ def test_the_conversation_topic_reaches_the_prompt():
     assert "Assunto atual da conversa: Laços de repetição" in seen["prompt"]
     model.chat_with_model(Message(role="user", content="Oi"), [])
     assert "Assunto atual da conversa: nenhum ainda" in seen["prompt"]
+
+
+@pytest.mark.parametrize(("metadata", "kept"), [({"done_reason": "stop"}, True), ({"done_reason": "length"}, False), ({}, False)])
+def test_a_missing_last_brace_is_forgiven_only_when_the_model_ended_by_itself(metadata, kept):
+    said = AIMessage(content='{"answer": "O for repete.", "tooltip": ["while"]', response_metadata=metadata)
+    model = TutorModel(chat=GenericFakeChatModel(messages=iter([said])))
+
+    answer = model.ask(Message(role="user", content="?"), [])
+
+    assert answer.parsed is kept
+    assert (answer.reply.answer == "O for repete.") is kept

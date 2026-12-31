@@ -8,6 +8,7 @@ from typing import AsyncIterator, List, Optional, Tuple, Union
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.prompts import PromptTemplate
+from langchain_core.utils.json import parse_json_markdown
 from pydantic import ValidationError
 
 from src.infra.llm.prompt import instructions, stream_instructions
@@ -29,6 +30,7 @@ MAX_HISTORY_MESSAGES = 20
 # answer isn't whole: the output limit, the context limit, or a refusal midway.
 _STOP_FIELDS = ("finish_reason", "stop_reason", "done_reason")
 _CUT_REASONS = {"length", "max_tokens", "model_context_window_exceeded", "refusal"}
+_END_REASONS = {"stop", "end_turn"}
 
 # The reply's JSON comes alone or in a code fence.
 _JSON_START = re.compile(r"^\s*(?=\{)|```(?:json)?\s*(?=\{)")
@@ -38,6 +40,20 @@ _LOOKS_LIKE_JSON = re.compile(r'^\s*(?:```(?:json)?\s*)?\{|\{\s*"answer"')
 def was_cut(message: BaseMessage) -> bool:
     """Whether the provider says it stopped before the end of the answer."""
     return any(str(message.response_metadata.get(name)).lower() in _CUT_REASONS for name in _STOP_FIELDS)
+
+
+def finished(message: BaseMessage) -> bool:
+    """Whether the provider says the model ended its answer by itself."""
+    return any(str(message.response_metadata.get(name)).lower() in _END_REASONS for name in _STOP_FIELDS)
+
+
+def repaired_json(text: str) -> Optional[dict]:
+    """For an answer that ended: small models sometimes forget the last brace."""
+    try:
+        data = parse_json_markdown(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def whole_json(text: str) -> Optional[dict]:
@@ -173,7 +189,8 @@ class TutorModel:
             reply, parsed = BotReply(answer=NO_ANSWER), False
         else:
             try:
-                reply, parsed = BotReply.model_validate(whole_json(raw)), True
+                data = whole_json(raw) or (repaired_json(raw) if finished(output) else None)
+                reply, parsed = BotReply.model_validate(data), True
             except ValidationError as error:
                 logger.warning("Model reply did not match the schema: %s", error)
                 reply, parsed = self.reply_from_raw(raw), False
