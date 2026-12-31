@@ -1,8 +1,8 @@
 # CodeX tutor
 
-FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message, scenario?, subject?}` and gets back `{messages: [{answer, tooltip, topic, scenario, subject, suggested_subject, provider, model}]}`, where `tooltip` holds the quick replies and `provider`/`model` name what answered (the API keeps them for its tutor metrics).
+FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message, scenario?, subject?}` and gets back `{messages: [{answer, tooltip, topic, scenario, subject, suggested_subject, provider, model}]}`, where `tooltip` holds the quick replies and `provider`/`model` name what answered (the API keeps them for its tutor metrics). A message has at most 4000 characters; a longer one is answered with 422.
 
-`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries the same reply fields (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`).
+`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries the same reply fields (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`), whole; the model reads the last 20 messages of the conversation with each question.
 
 ## Scenarios
 
@@ -42,12 +42,29 @@ The tutor talks to one model, picked by environment variables:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `ollama` | `ollama` for a local model, `groq` for Groq's hosted API |
-| `LLM_MODEL` | `qwen2.5:7b` (ollama), `llama-3.3-70b-versatile` (groq) | Model name for that provider |
+| `LLM_PROVIDER` | `ollama` | `ollama` for a local model; `groq`, `anthropic` (Claude) or `gemini` for a hosted one |
+| `LLM_MODEL` | `qwen2.5:7b` (ollama), `llama-3.3-70b-versatile` (groq), `claude-haiku-5-5` (anthropic), `gemini-3.8-flash` (gemini) | Model name for that provider. When you change the provider, change this too or leave it empty |
 | `OLLAMA_URL` | `http://localhost:11434` | Where Ollama listens |
-| `API_KEY` | | Groq API key, only for `LLM_PROVIDER=groq` |
+| `API_KEY` | | Groq API key, for `LLM_PROVIDER=groq` |
+| `ANTHROPIC_API_KEY` | | Claude API key, for `LLM_PROVIDER=anthropic` |
+| `GEMINI_API_KEY` | | Gemini API key, for `LLM_PROVIDER=gemini` |
+
+The tutor needs only the key of the provider it uses. The benchmark uses every key it finds.
 
 The initial project runs on a local model through Ollama. `qwen2.5:7b` at 4-bit uses about 5 GB, so it fits an 8 GB GPU such as a GTX 1070 Ti. Pull it once with `ollama pull qwen2.5:7b`. With Ollama the model is asked for JSON output, which keeps small models on the reply format.
+
+Every provider has the same limits, set in `src/infra/llm/provider.py`: at most 2048 output tokens per answer, 50 seconds per try and 2 tries. That ends before the API stops waiting for the tutor (120 seconds). Ollama gets one try of 100 seconds, because a local model may have to load first.
+
+The providers differ in how they are asked for the reply:
+
+| Provider | JSON (`/response`) | Thinking | Temperature |
+| --- | --- | --- | --- |
+| `ollama` | JSON mode | depends on the model | 0.2 |
+| `groq` | asked for in the prompt only | none in Llama 3.3 | 0.2 |
+| `anthropic` | the schema of the reply, as Claude has no plain JSON mode | turned off | not sent: Claude Haiku 5.5 doesn't take one |
+| `gemini` | JSON mode | `low`; it is paid as output and counts in the cost | not sent: Gemini Flash dropped it from 3.6 on |
+
+`/response/stream` asks all of them for plain text. These settings fit the default models; another model of the same provider may refuse one of them, so run the benchmark on it before you use it.
 
 ## Run
 
@@ -84,4 +101,49 @@ It asks each question with the production prompt and prints one row per model:
 
 Below the table it prints each model's quality per scenario, so a weak scenario doesn't hide in the average.
 
-Ollama models must already be pulled. Groq models need `API_KEY`. A model that can't be built or reached is listed as skipped.
+Ollama models must already be pulled. Hosted models need their key: `API_KEY` for Groq, `ANTHROPIC_API_KEY` for Claude, `GEMINI_API_KEY` for Gemini. A model without its key, or that can't be reached, is listed as skipped with the reason, and the others still run.
+
+The cost uses the token counts each provider reports. Each question is asked on its own, so a real conversation costs a little more: from the second question on, the model also reads the messages before it.
+
+## Choose the hosted model
+
+What to do once to choose the tutor's model for production.
+
+1. **Get the keys.** One per provider you want to compare; one is enough to start.
+   - Groq: https://console.groq.com/keys. First see if the model is still offered: https://console.groq.com/docs/deprecations
+   - Claude: https://platform.claude.com/docs/en/manage-claude/api-keys
+   - Gemini: https://ai.google.dev/gemini-api/docs/api-key
+2. **Set a spending limit at each provider,** before the first question.
+   - Groq: https://console.groq.com/docs/spend-limits
+   - Claude: https://platform.claude.com/docs/en/manage-claude/workspaces (a workspace for the tutor, with its own limit)
+   - Gemini: https://ai.google.dev/gemini-api/docs/billing
+3. **Put the keys in `.env`** (`cp .env.example .env` if there is none). Git ignores this file; never paste a key anywhere else.
+4. **Fill in the prices.** `cp benchmark/models.example.json benchmark/models.json`, then copy the prices that are `null` from the page in each `price_note`. Remove the models you don't want to compare.
+5. **Run it.** With Docker, which reads `.env` by itself:
+
+   ```bash
+   docker compose run --rm --build -v "${PWD}/benchmark:/app/benchmark" tutor python -m benchmark.run --limit 5
+   docker compose run --rm -v "${PWD}/benchmark:/app/benchmark" tutor python -m benchmark.run --out benchmark/results.json
+   ```
+
+   The first line is a quick try with 5 questions; the second asks all 55. Without Docker, in Linux or macOS: `set -a; . ./.env; set +a; python -m benchmark.run --out benchmark/results.json`. To include the local model from inside Docker Desktop, set `OLLAMA_URL=http://host.docker.internal:11434`.
+6. **Read the table.** In this order:
+   - *Parse fails* and *Errors* should be 0. An error with `429` in `results.json` is the provider's rate limit: wait and run that model alone.
+   - *Quality* first, then the line per scenario below the table: `fix_error` and `plan` show if the model gives the solution too early.
+   - *Latency p95* is the wait of the slowest answers.
+   - *Cost/conversation* times the conversations you expect in a month is the monthly bill.
+   - Read some answers in `results.json` before you decide; the score doesn't see tone.
+7. **Set production's `.env`** (this repo's `.env` on the server): `LLM_PROVIDER`, `LLM_MODEL` and the key of the one you chose, then start the tutor again. Use a key made only for production.
+8. **Write the choice down** with its row of the table, and name the provider in the app's privacy text before students use it.
+
+### Students' questions go to the provider
+
+With a hosted model, what a student writes in the chat, and the last messages of that conversation, are sent to the provider you choose. The privacy text must name it. Read what each one says about keeping API data and training on it, and about the age of the people who use the app:
+
+| Provider | Data and training | What it says |
+| --- | --- | --- |
+| Groq | https://console.groq.com/docs/your-data | Not read yet |
+| Claude | https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training | Not read yet |
+| Gemini | https://ai.google.dev/gemini-api/terms | The pricing page (read on 2026-12-31) says content is used to improve Google's products on the free tier and not on the paid one. The terms themselves are not read yet |
+
+For Gemini that means: never use a free key with students' questions.
