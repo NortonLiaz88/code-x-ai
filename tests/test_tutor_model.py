@@ -87,6 +87,14 @@ def test_a_reply_outside_the_schema_falls_back_to_plain_text():
     assert reply.tooltip == []
 
 
+@pytest.mark.parametrize("cut", ["{", '{"ans', '{"answer": 12'])
+def test_json_cut_at_the_output_limit_is_never_shown(cut):
+    reply = TutorModel(chat=FakeListChatModel(responses=[cut])).ask(Message(role="user", content="?"), [])
+
+    assert not reply.parsed
+    assert reply.reply.answer == "Não consegui gerar uma resposta agora. Tente de novo."
+
+
 def test_the_question_text_reaches_the_prompt():
     seen = {}
 

@@ -117,7 +117,8 @@ class TutorModel:
             )
         )
         usage = getattr(output, "usage_metadata", None) or {}
-        raw = output.content if isinstance(output.content, str) else str(output.content)
+        # .text and not .content: Gemini answers with a list of blocks, not a string.
+        raw = str(output.text)
         try:
             reply, parsed = parser.parse(raw), True
         except OutputParserException as error:
@@ -146,6 +147,9 @@ class TutorModel:
                 tooltip=tooltip if isinstance(tooltip, list) else [],
                 topic=topic if isinstance(topic, str) else "",
             )
+        # JSON cut at the output limit is not something to show a student.
+        if text.startswith("{"):
+            text = ""
         return BotReply(answer=text or "Não consegui gerar uma resposta agora. Tente de novo.", tooltip=[])
 
     async def stream_with_model(
@@ -170,7 +174,7 @@ class TutorModel:
                 subject,
             )
         ):
-            text = splitter.feed(chunk.content if isinstance(chunk.content, str) else "")
+            text = splitter.feed(str(chunk.text))
             if text:
                 yield "delta", text
         text = splitter.finish()
