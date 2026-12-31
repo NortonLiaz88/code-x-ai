@@ -4,6 +4,7 @@ from langchain_core.output_parsers import PydanticOutputParser
 from pydantic import BaseModel, Field, field_validator
 
 from src.models.session import Message
+from src.models.text import whole_characters
 
 MAX_QUICK_REPLIES = 3
 
@@ -50,12 +51,18 @@ class BotReply(BaseModel):
         description="O assunto da conversa em 1 a 3 palavras, por exemplo 'Laços de repetição'.",
     )
 
+    @field_validator("answer", mode="after")
+    @classmethod
+    def whole_answer(cls, value: str) -> str:
+        return whole_characters(value)
+
     @field_validator("tooltip", mode="before")
     @classmethod
     def keep_three_quick_replies(cls, value):
         if not value:
             return []
-        replies = [str(item).strip() for item in value if str(item).strip()]
+        replies = [whole_characters(str(item)).strip() for item in value]
+        replies = [reply for reply in replies if reply]
         replies = [reply for reply in replies if _plain(reply) not in _SMALL_TALK]
         return replies[:MAX_QUICK_REPLIES]
 
@@ -77,7 +84,7 @@ class BotReply(BaseModel):
     @field_validator("topic", mode="before")
     @classmethod
     def clean_topic(cls, value):
-        topic = str(value or "").strip()
+        topic = whole_characters(str(value or "")).strip()
         if topic.strip(" .!").lower() in _GREETING_TOPICS or _plain(topic) in {"tópico", "topico"}:
             return ""
         return topic

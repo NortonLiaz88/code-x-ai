@@ -62,7 +62,8 @@ def parse_meta(raw: Optional[str]) -> Tuple[list, str]:
     start, end = text.find("{"), text.rfind("}")
     try:
         data = json.loads(text[start : end + 1]) if start >= 0 and end > start else {}
-    except ValueError:
+    # RecursionError: lists inside lists, thousands of them.
+    except (ValueError, RecursionError):
         data = {}
     if not isinstance(data, dict):
         data = {}

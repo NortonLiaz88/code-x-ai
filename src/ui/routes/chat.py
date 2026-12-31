@@ -1,16 +1,17 @@
 import json
 import logging
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from src.infra.llm.scenarios import Scenario
 from src.infra.llm.subjects import Subject
 from src.infra.llm.tutor_model import TutorModel
 from src.models.bot_reply import NO_ANSWER
 from src.models.session import Message
+from src.models.text import whole_characters
 from src.services.chat.chat_service import ChatService
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ MAX_MESSAGE_CHARS = 4000
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(max_length=MAX_MESSAGE_CHARS)
+    message: Annotated[str, Field(max_length=MAX_MESSAGE_CHARS), BeforeValidator(whole_characters)]
     session_id: str
     # Picked by the student; when absent the tutor reads it from the message.
     scenario: Optional[Scenario] = None
@@ -42,7 +43,9 @@ async def message(request: ChatRequest):
 
 
 def sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+    # Plain ASCII: a stream may cut an emoji in two, and half of one can only
+    # travel escaped. The API puts the halves together again.
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
 @router.post("/response/stream")
