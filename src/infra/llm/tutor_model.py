@@ -17,6 +17,10 @@ from src.models.session import Message
 
 logger = logging.getLogger(__name__)
 
+# How much of the conversation goes with each question: the last 10 questions
+# and answers. The saved conversation stays whole.
+MAX_HISTORY_MESSAGES = 20
+
 
 @dataclass
 class TutorAnswer:
@@ -74,7 +78,7 @@ class TutorModel:
     ) -> dict:
         return {
             "user_question": message.content,
-            "history": cls.parse_history(session_messages),
+            "history": cls.parse_history(session_messages[-MAX_HISTORY_MESSAGES:]),
             "topic": cls.topic_line(topic),
             "scenario": scenario_rules(scenario, hint_level(scenario_history)),
             "subject": subject_rules(subject),

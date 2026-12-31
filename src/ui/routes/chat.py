@@ -4,7 +4,7 @@ from typing import Optional
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.infra.llm.scenarios import Scenario
 from src.infra.llm.subjects import Subject
@@ -17,9 +17,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 model_wrapper = TutorModel()
 
+# Room for a question with a whole exercise's code pasted in it.
+MAX_MESSAGE_CHARS = 4000
+
 
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(max_length=MAX_MESSAGE_CHARS)
     session_id: str
     # Picked by the student; when absent the tutor reads it from the message.
     scenario: Optional[Scenario] = None

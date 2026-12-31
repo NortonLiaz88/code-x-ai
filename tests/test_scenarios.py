@@ -83,6 +83,17 @@ def test_the_scenario_rules_reach_the_prompt():
     assert "Modo: pergunta livre." in seen["prompt"]
 
 
+def test_the_model_reads_the_last_20_messages_and_the_conversation_stays_whole():
+    model, seen = recorder()
+    history = [Message(role="user" if i % 2 == 0 else "assistant", content=f"<{i}>") for i in range(50)]
+
+    model.chat_with_model(Message(role="user", content="pergunta nova"), history)
+
+    assert [i for i in range(50) if f"<{i}>" in seen["prompt"]] == list(range(30, 50))
+    assert "Você é um tutor de programação" in seen["prompt"] and "pergunta nova" in seen["prompt"]
+    assert len(history) == 50
+
+
 def session(scenario=None, start=0, messages=2):
     return Session(
         id="s1",
