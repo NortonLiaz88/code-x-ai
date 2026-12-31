@@ -2,7 +2,7 @@
 
 FastAPI service that answers students' programming questions for [CodeX](https://github.com/NortonLiaz88/code-x-node-api). The API forwards each chat message to `POST /response` with `{session_id, message, scenario?, subject?}` and gets back `{messages: [{answer, tooltip, topic, scenario, subject, suggested_subject, provider, model}]}`, where `tooltip` holds the quick replies and `provider`/`model` name what answered (the API keeps them for its tutor metrics). A message has at most 4000 characters; a longer one is answered with 422.
 
-`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries the same reply fields (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`), whole; the model reads the last 20 messages of the conversation with each question.
+`POST /response/stream` takes the same body and answers with server-sent events: `delta` events carry answer text as the model writes it, then one `done` event carries the same reply fields (or an `error` event). The session is saved the same way as `/response`. Sessions are stored in MongoDB (database `codex`, collection `sessions`), whole; the model reads the last 20 messages of the conversation with each question, and the message that began the scenario when it is older.
 
 ## Scenarios
 

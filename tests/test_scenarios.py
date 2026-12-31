@@ -1,4 +1,5 @@
 import os
+import re
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
 os.environ.setdefault("API_KEY", "test")
@@ -85,13 +86,39 @@ def test_the_scenario_rules_reach_the_prompt():
 
 def test_the_model_reads_the_last_20_messages_and_the_conversation_stays_whole():
     model, seen = recorder()
-    history = [Message(role="user" if i % 2 == 0 else "assistant", content=f"<{i}>") for i in range(50)]
+    history = numbered(50)
 
     model.chat_with_model(Message(role="user", content="pergunta nova"), history)
 
     assert [i for i in range(50) if f"<{i}>" in seen["prompt"]] == list(range(30, 50))
     assert "Você é um tutor de programação" in seen["prompt"] and "pergunta nova" in seen["prompt"]
     assert len(history) == 50
+
+
+def numbered(count):
+    return [Message(role="user" if i % 2 == 0 else "assistant", content=f"<{i}>") for i in range(count)]
+
+
+@pytest.mark.parametrize("scenario", [name for name in SCENARIOS if name != "general"])
+@pytest.mark.parametrize(
+    "start, read",
+    [
+        (10, [10, *range(30, 50)]),  # the scenario began before the last 20 messages
+        (28, [28, *range(30, 50)]),
+        (30, list(range(30, 50))),  # its first message is among them, and goes once
+        (44, list(range(30, 50))),
+        (50, list(range(30, 50))),  # it begins with this question
+    ],
+)
+def test_the_message_that_began_the_scenario_is_always_read(scenario, start, read):
+    model, seen = recorder()
+    history = numbered(50)
+
+    model.chat_with_model(
+        Message(role="user", content="?"), history, scenario=scenario, scenario_history=history[start:]
+    )
+
+    assert [int(number) for number in re.findall(r"<(\d+)>", seen["prompt"])] == read
 
 
 def session(scenario=None, start=0, messages=2):

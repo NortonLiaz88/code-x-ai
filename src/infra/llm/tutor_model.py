@@ -20,7 +20,8 @@ from src.models.session import Message
 logger = logging.getLogger(__name__)
 
 # How much of the conversation goes with each question: the last 10 questions
-# and answers. The saved conversation stays whole.
+# and answers, and the message that began the scenario when it is older. The
+# saved conversation stays whole.
 MAX_HISTORY_MESSAGES = 20
 
 # Where each client says why the model stopped, and the reasons that mean the
@@ -93,6 +94,15 @@ class TutorModel:
         return history
 
     @staticmethod
+    def recent_messages(session_messages: List[Message], scenario: str, scenario_history: List[Message]) -> List[Message]:
+        """What the model reads. The scenario's first message has the student's
+        code or exercise, which the last steps of the hint ladder need."""
+        recent = session_messages[-MAX_HISTORY_MESSAGES:]
+        if scenario != GENERAL and len(scenario_history) > len(recent):
+            return [scenario_history[0], *recent]
+        return recent
+
+    @staticmethod
     def topic_line(topic: str) -> str:
         return topic.strip() or "nenhum ainda"
 
@@ -108,7 +118,7 @@ class TutorModel:
     ) -> dict:
         return {
             "user_question": message.content,
-            "history": cls.parse_history(session_messages[-MAX_HISTORY_MESSAGES:]),
+            "history": cls.parse_history(cls.recent_messages(session_messages, scenario, scenario_history)),
             "topic": cls.topic_line(topic),
             "scenario": scenario_rules(scenario, hint_level(scenario_history)),
             "subject": subject_rules(subject),
