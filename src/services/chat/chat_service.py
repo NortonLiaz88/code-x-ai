@@ -2,6 +2,8 @@ import logging
 from dataclasses import dataclass
 from typing import AsyncIterator, List, Optional, Tuple
 
+from fastapi.concurrency import run_in_threadpool
+
 from src.infra.llm.provider import model_info
 from src.infra.llm.scenarios import GENERAL, classify
 from src.infra.llm.subjects import classify_subject, redirect_answer, redirect_to
@@ -38,11 +40,11 @@ class ChatService:
         if turn.redirect:
             bot_reply = self._redirect(turn)
         else:
-            bot_reply = self._clean(
-                self.model_wrapper.chat_with_model(message, turn.history, **self._context(turn)),
-                message,
-                turn.history,
+            # In a thread, so other students are served while the model writes.
+            reply = await run_in_threadpool(
+                self.model_wrapper.chat_with_model, message, turn.history, **self._context(turn)
             )
+            bot_reply = self._clean(reply, message, turn.history)
         self._finish_turn(session_id, turn.existing, bot_reply)
         return self._payload(bot_reply, turn)
 

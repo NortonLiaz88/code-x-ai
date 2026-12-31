@@ -1,4 +1,6 @@
+import asyncio
 import os
+import threading
 
 # The app reads these at import time; the Mongo client connects lazily.
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/")
@@ -93,6 +95,31 @@ def test_a_message_fits_up_to_its_limit(monkeypatch, path):
     assert too_long.status_code == 422
     assert too_long.json()["detail"][0]["loc"] == ["body", "message"]
     assert asked == [4000]
+
+
+def test_other_requests_are_served_while_the_model_writes(monkeypatch):
+    monkeypatch.setattr(SessionRepository, "get_session", classmethod(lambda cls, session_id: Session(id="s1")))
+    monkeypatch.setattr(SessionRepository, "push_message", classmethod(lambda cls, session_id, message: None))
+    monkeypatch.setattr(SessionRepository, "update_session", classmethod(lambda cls, session_id, data: None))
+    other_request_ran = threading.Event()
+
+    class SlowModel:
+        def chat_with_model(self, message, history, **context):
+            # Writes until the other request runs, which a blocked server never lets happen.
+            in_time = other_request_ran.wait(timeout=2)
+            return BotReply(answer="served" if in_time else "blocked", topic="Laços")
+
+    async def both():
+        async def other_request():
+            other_request_ran.set()
+
+        service = chat.ChatService(model_wrapper=SlowModel())
+        answer, _ = await asyncio.gather(
+            service.handle_message("s1", Message(role="user", content="?")), other_request()
+        )
+        return answer
+
+    assert asyncio.run(both())["answer"] == "served"
 
 
 def test_an_existing_topic_is_kept(monkeypatch):
