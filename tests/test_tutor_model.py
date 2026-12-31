@@ -9,6 +9,7 @@ from langchain_ollama import ChatOllama  # noqa: E402
 
 from src.infra.llm import provider  # noqa: E402
 from src.infra.llm.tutor_model import TutorModel  # noqa: E402
+from src.models.bot_reply import NO_ANSWER  # noqa: E402
 from src.models.session import Message  # noqa: E402
 
 
@@ -95,12 +96,44 @@ def test_a_reply_outside_the_schema_falls_back_to_plain_text():
     assert reply.tooltip == []
 
 
-@pytest.mark.parametrize("cut", ["{", '{"ans', '{"answer": 12'])
-def test_json_cut_at_the_output_limit_is_never_shown(cut):
-    reply = TutorModel(chat=FakeListChatModel(responses=[cut])).ask(Message(role="user", content="?"), [])
+def ask(response):
+    return TutorModel(chat=FakeListChatModel(responses=[response])).ask(Message(role="user", content="?"), [])
 
-    assert not reply.parsed
-    assert reply.reply.answer == "Não consegui gerar uma resposta agora. Tente de novo."
+
+HALF = '{"answer": "O for repete 3 vezes. Veja'
+
+
+@pytest.mark.parametrize(
+    "cut",
+    ["{", '{"ans', HALF, HALF + '", "tooltip": ["while"', "```json\n" + HALF, "Aqui está:\n```json\n" + HALF],
+)
+def test_half_a_json_is_never_shown_nor_counted_as_a_reply(cut):
+    # No stop reason here, as this model gives none.
+    answer = ask(cut)
+
+    assert not answer.parsed
+    assert answer.reply.answer == NO_ANSWER
+
+
+@pytest.mark.parametrize("wrap", ["{}", "```json\n{}\n```", "Aqui está:\n```json\n{}\n```", "```\n{}\n```\nBons estudos!"])
+def test_a_whole_json_is_read_with_or_without_a_fence(wrap):
+    # The code inside has a fence of its own, braces and a real line break.
+    whole = '{"answer": "Um dicionário:\\n```python\nd = {\'a\': 1}\\n```", "tooltip": ["for"], "topic": "Dicionários"}'
+
+    answer = ask(wrap.replace("{}", whole))
+
+    assert answer.parsed
+    assert answer.reply.answer == "Um dicionário:\n```python\nd = {'a': 1}\n```"
+    assert answer.reply.tooltip == ["for"] and answer.reply.topic == "Dicionários"
+
+
+def test_plain_text_with_json_in_an_example_is_kept():
+    text = 'Um **JSON** guarda pares:\n```json\n{"nome": "Ana"}\n```'
+
+    answer = ask(text)
+
+    assert not answer.parsed
+    assert answer.reply.answer == text
 
 
 def test_the_question_text_reaches_the_prompt():
@@ -205,6 +238,9 @@ def test_an_answer_already_given_becomes_a_question():
     repeated = BotReply(answer="O IPC mede a inflação mensal. ", tooltip=["Variáveis"])
     assert repeated.without_repeat(history).answer == REPEAT_ANSWER
     assert repeated.without_repeat(history).tooltip == ["Variáveis"]
+    # A second failure still asks to try again: nothing was explained the first time.
+    failed = BotReply(answer=NO_ANSWER)
+    assert failed.without_repeat([Message(role="assistant", content=NO_ANSWER)]).answer == NO_ANSWER
     fresh = BotReply(answer="Um laço repete código.")
     assert fresh.without_repeat(history).answer == "Um laço repete código."
 

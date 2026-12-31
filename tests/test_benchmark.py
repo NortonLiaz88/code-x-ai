@@ -116,6 +116,19 @@ def test_a_local_model_has_no_cost_and_a_broken_reply_counts_as_a_parse_failure(
     assert "| n/a |" in run.table([(entry, result, 5)])
 
 
+@pytest.mark.parametrize("kind", ["teoria", "genérica", "fora do tema"])
+def test_a_cut_reply_is_a_failure_of_format_worth_nothing(kind):
+    question = next(q for q in QUESTIONS if q["kind"] == kind)
+    cut = json.dumps({"answer": " ".join(terms[0] for terms in question.get("must_include", [])) + " qual?"})[:-3]
+
+    result = run.run_model(
+        {"provider": "ollama", "model": "fake"}, [question], tutor=TutorModel(chat=FakeListChatModel(responses=[cut]))
+    )
+
+    assert result.parse_failures == 1 and result.rules_kept == 0
+    assert result.qualities == [0.0] and result.contents == [0.0]
+
+
 def test_a_model_that_cannot_be_built_or_reached_is_skipped(monkeypatch):
     monkeypatch.delenv("API_KEY", raising=False)
     no_key = run.run_model({"provider": "groq", "model": "llama"}, QUESTIONS[:1])

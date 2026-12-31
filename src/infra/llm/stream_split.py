@@ -4,7 +4,7 @@ import json
 from typing import Optional, Tuple
 
 from src.infra.llm.prompt import META_MARKER
-from src.models.bot_reply import BotReply
+from src.models.bot_reply import NO_ANSWER, BotReply
 
 
 class MetaSplitter:
@@ -42,7 +42,7 @@ class MetaSplitter:
 
     def reply(self) -> BotReply:
         tooltip, topic = parse_meta(self.meta)
-        answer = self.answer.strip() or "Não consegui gerar uma resposta agora. Tente de novo."
+        answer = self.answer.strip() or NO_ANSWER
         return BotReply(answer=answer, tooltip=tooltip, topic=topic)
 
     def _emit(self, text: str) -> str:

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from src.infra.llm.scenarios import Scenario
 from src.infra.llm.subjects import Subject
 from src.infra.llm.tutor_model import TutorModel
+from src.models.bot_reply import NO_ANSWER
 from src.models.session import Message
 from src.services.chat.chat_service import ChatService
 
@@ -58,7 +59,7 @@ async def message_stream(request: ChatRequest):
                 yield sse(event, data)
         except Exception:
             logger.exception("Streaming reply failed for session %s", request.session_id)
-            yield sse("error", {"message": "Não consegui gerar uma resposta agora. Tente de novo."})
+            yield sse("error", {"message": NO_ANSWER})
 
     return StreamingResponse(
         events(),

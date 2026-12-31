@@ -96,7 +96,7 @@ python -m benchmark.run                                  # --limit 5 for a quick
 It asks each question with the production prompt and prints one row per model:
 - **Quality, out of 100:** 70% content (share of expected ideas found) and 30% the prompt's rules kept (at most 80 words, at most 8 lines of code, simple Markdown only, quick replies and topic within limits).
 - **Speed and length:** median and p95 latency, and median answer length.
-- **Failures:** parse failures and errors.
+- **Failures:** parse failures and errors. A reply that was cut, by the output limit for example, is a parse failure with quality 0.
 - **Cost per conversation,** for models with prices.
 
 Below the table it prints each model's quality per scenario, so a weak scenario doesn't hide in the average.

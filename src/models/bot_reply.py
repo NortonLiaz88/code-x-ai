@@ -28,6 +28,8 @@ _SMALL_TALK = {
 
 
 REPEAT_ANSWER = "Já expliquei isso acima. O que você quer saber agora?"
+# What the student reads when there is no whole answer to show.
+NO_ANSWER = "Não consegui gerar uma resposta agora. Tente de novo."
 
 
 def _plain(text: str) -> str:
@@ -61,7 +63,8 @@ class BotReply(BaseModel):
         """Swaps an answer the tutor already gave in this conversation for a
         question, so a student who taps the same thing is not stuck in a loop."""
         given = {_plain(m.content) for m in history if m.role == "assistant"}
-        if _plain(self.answer) not in given:
+        # "Try again" explained nothing, so it may come twice.
+        if self.answer == NO_ANSWER or _plain(self.answer) not in given:
             return self
         return self.model_copy(update={"answer": REPEAT_ANSWER})
 
