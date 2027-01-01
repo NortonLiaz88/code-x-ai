@@ -1,17 +1,18 @@
 # main.py
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 import logging
+import os
 from src.ui.routes.chat import router
 from src.infra.persistance.mongo import get_database
 
-app = FastAPI()
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    expose_headers=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+# Only the CodeX API calls this service, and never from a browser: there are
+# no CORS headers. The docs pages are for a developer's machine.
+SHOW_DOCS = os.environ.get("TUTOR_DOCS") == "on"
+
+app = FastAPI(
+    docs_url="/docs" if SHOW_DOCS else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if SHOW_DOCS else None,
 )
 app.include_router(router)
 

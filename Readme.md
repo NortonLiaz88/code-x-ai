@@ -76,6 +76,8 @@ pip install -r requirements.txt
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
+Only the CodeX API calls this service, never a browser, so its answers carry no CORS headers. To see the routes at `/docs` on your machine, start it with `TUTOR_DOCS=on`.
+
 ## Checks
 
 ```bash
@@ -122,11 +124,11 @@ What to do once to choose the tutor's model for production.
 5. **Run it.** With Docker, which reads `.env` by itself:
 
    ```bash
-   docker compose run --rm --build -v "${PWD}/benchmark:/app/benchmark" tutor python -m benchmark.run --limit 5
-   docker compose run --rm -v "${PWD}/benchmark:/app/benchmark" tutor python -m benchmark.run --out benchmark/results.json
+   docker compose run --rm --build --user root -v "${PWD}/benchmark:/app/benchmark" tutor python -m benchmark.run --limit 5
+   docker compose run --rm --user root -v "${PWD}/benchmark:/app/benchmark" tutor python -m benchmark.run --out benchmark/results.json
    ```
 
-   The first line is a quick try with 5 questions; the second asks all 55. Without Docker, in Linux or macOS: `set -a; . ./.env; set +a; python -m benchmark.run --out benchmark/results.json`. To include the local model from inside Docker Desktop, set `OLLAMA_URL=http://host.docker.internal:11434`.
+   The first line is a quick try with 5 questions; the second asks all 55. `--user root` lets the container write in your `benchmark` folder. Without Docker, in Linux or macOS: `set -a; . ./.env; set +a; python -m benchmark.run --out benchmark/results.json`. To include the local model from inside Docker Desktop, set `OLLAMA_URL=http://host.docker.internal:11434`.
 6. **Read the table.** In this order:
    - *Parse fails* and *Errors* should be 0. An error with `429` in `results.json` is the provider's rate limit: wait and run that model alone.
    - *Quality* first, then the line per scenario below the table: `fix_error` and `plan` show if the model gives the solution too early.
