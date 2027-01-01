@@ -36,6 +36,16 @@ The tutor is split into four agents by subject (`src/infra/llm/subjects.py`). Ea
 
 The app sends `subject` when the student opens an agent. Without it, the subject is read from keywords once a message names exactly one subject, and then it stays. A question that plainly belongs to another agent gets a one-sentence pointer with no model call, and the reply carries `suggested_subject` so the app can open that agent.
 
+## Requests to leave the role
+
+A plain, direct request to show the tutor's instructions or to drop its rules gets a short fixed answer with no model call (`src/infra/llm/off_role.py`). It catches little on purpose: a message that could be a question about programming, or text between quotes or in a code block, goes to the model. When the model reads the conversation later, a caught message is replaced by a short note.
+
+Each one adds to a count in the collection `off_role_counts`: the day (UTC), the kind (`show_instructions` or `change_role`) and how many. The text, the conversation, the student and the address are not in it. To see the last days, in the folder of the API:
+
+```bash
+docker compose exec mongo mongosh codex --quiet --eval 'db.off_role_counts.find().sort({day: -1}).limit(20)'
+```
+
 ## Model provider
 
 The tutor talks to one model, picked by environment variables:
