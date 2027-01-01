@@ -21,11 +21,13 @@ model_wrapper = TutorModel()
 
 # Room for a question with a whole exercise's code pasted in it.
 MAX_MESSAGE_CHARS = 4000
+MAX_SESSION_ID_CHARS = 64
 
 
 class ChatRequest(BaseModel):
     message: Annotated[str, Field(max_length=MAX_MESSAGE_CHARS), BeforeValidator(whole_characters)]
-    session_id: str
+    # The API sends the chat's UUID.
+    session_id: Annotated[str, Field(min_length=1, max_length=MAX_SESSION_ID_CHARS)]
     # Picked by the student; when absent the tutor reads it from the message.
     scenario: Optional[Scenario] = None
     # The subject agent the student opened; when absent the tutor reads it from the message.
